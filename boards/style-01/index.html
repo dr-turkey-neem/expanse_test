@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Expanse test · Style board 01</title>
+<style>
+:root{color-scheme:light;--paper:#f4f1e8;--ink:#243b37;--muted:#59645d;--line:#d5d8ca;--green:#245e50;--white:#fffef9}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 410px;height:100dvh}
+#viewport{position:relative;min-width:0;min-height:0;background:#cfdccb;overflow:hidden}
+#viewport canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+.overlay{position:absolute;left:14px;right:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.overlay.top{top:14px}.overlay.bottom{bottom:14px;justify-content:space-between}
+.overlay>*{pointer-events:auto}
+.chip{background:#fffef9e8;border:1px solid #0000001a;border-radius:20px;padding:7px 14px;font-size:13px;color:var(--ink);backdrop-filter:blur(8px)}
+button.chip{cursor:pointer;font:inherit;font-size:13px;font-weight:600}
+button.chip[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+#stats{font-variant-numeric:tabular-nums;color:var(--muted)}
+.hint{color:var(--muted)}
+aside{overflow:auto;border-left:1px solid var(--line);padding:26px 24px 40px}
+.eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:11px;font-weight:750;color:var(--muted)}
+h1{font:500 32px/1.1 Georgia,serif;letter-spacing:-.02em;margin:10px 0 12px}
+.lede{color:var(--muted);margin:0 0 6px}
+.q{border-top:1px solid var(--line);padding:22px 0 8px;margin-top:18px}
+.q h2{font:500 22px/1.2 Georgia,serif;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}
+.q h2 .n{font:italic 18px Georgia,serif;color:#788578}
+.q>p{color:var(--muted);margin:0 0 12px;font-size:14px}
+.card{display:block;background:var(--white);border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin:0 0 10px;cursor:pointer;position:relative}
+.card:hover{border-color:#a9b5a6}
+.card.showing{box-shadow:inset 4px 0 0 #a25b2d}
+.card:has(input:checked){outline:3px solid var(--green);outline-offset:1px}
+.card .top{display:flex;gap:9px;align-items:baseline;font-weight:700}
+.card input{accent-color:var(--green);transform:scale(1.15)}
+.card .tag{margin-left:auto;font-size:11px;font-weight:600;color:#a25b2d;opacity:0}
+.card.showing .tag{opacity:1}
+.card p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.card p b{color:var(--ink);font-weight:600}
+.note{width:100%;border:1px solid #c2cbbf;border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--white);margin-top:2px}
+.picks{background:#e7ebdf;border:1px solid #ccd6c5;border-radius:12px;padding:18px;margin-top:22px}
+.picks h2{font:500 22px Georgia,serif;margin:0 0 6px}
+.picks p{margin:0 0 10px;color:var(--muted);font-size:14px}
+textarea{width:100%;min-height:150px;padding:10px;border:1px solid #a5b4a3;border-radius:6px;background:var(--white);color:var(--ink);font:13px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.primary{background:var(--green);color:#fff;border:0;padding:10px 18px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer;margin-top:10px}
+#copied{font-size:13px;margin-left:10px;color:var(--muted)}
+.foot{font-size:12px;color:var(--muted);margin-top:24px}
+@media (max-width:860px){
+  body{display:block;height:auto}
+  #viewport{position:sticky;top:0;height:56dvh;z-index:2}
+  aside{border:0;padding:20px 16px 40px}
+  .hint{display:none}
+  h1{font-size:26px}
+}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div class="overlay top">
+    <button class="chip" data-zoom="close">Close · edit</button>
+    <button class="chip" data-zoom="far">Far · the block</button>
+    <button class="chip" id="phone" aria-pressed="false">Phone quality</button>
+  </div>
+  <div class="overlay bottom">
+    <span class="chip hint">Click the ground to walk · drag to turn · scroll or pinch to zoom</span>
+    <span class="chip" id="stats">…</span>
+  </div>
+</div>
+
+<aside>
+  <div class="eyebrow">Expanse test / Style board 01 / 4 Dec 2026</div>
+  <h1>How the block looks.</h1>
+  <p class="lede">One live scene: four plots, their shared edges, the plaza, and plot 1's three expansion tiers. Click a card to see it, tick it to pick it. Nothing is picked for you.</p>
+  <p class="lede">The shapes and textures are placeholders made in code. Judge the <b>light, color, materials and camera</b>, not the models. Zoom in: roofs lift off and the walls facing you drop, like The Sims.</p>
+
+  <section class="q" data-q="look">
+    <h2><span class="n">01</span> The light and color</h2>
+    <p>The biggest decision: the mood of the whole world.</p>
+    <label class="card" data-v="A"><span class="top"><input type="radio" name="look" value="A"> A · Sunny model village<span class="tag">showing</span></span>
+      <p>Clear midday sun, crisp soft shadows, natural colors with a little extra life. Reads like a well-lit architectural model.</p>
+      <p><b>Good for:</b> editing; every edge and object is clear. <b>Phone:</b> cheapest of the three.</p></label>
+    <label class="card" data-v="B"><span class="top"><input type="radio" name="look" value="B"> B · Soft overcast miniature<span class="tag">showing</span></span>
+      <p>Light from the whole sky, gentle shadows pooling in corners, matte clay-like materials, softer colors. The calmest and most "diorama on a table".</p>
+      <p><b>Good for:</b> the warm-bath, cozy feel. <b>Risk:</b> can look flat; it leans on corner shading, which phones drop.</p></label>
+    <label class="card" data-v="C"><span class="top"><input type="radio" name="look" value="C"> C · Golden hour<span class="tag">showing</span></span>
+      <p>Low warm sun, long shadows, glowing lamps, richer color and a darker frame. The most cinematic.</p>
+      <p><b>Good for:</b> screenshots and mood. <b>Risk:</b> long shadows hide detail while you edit; better as a time of day than the default.</p></label>
+    <input class="note" data-note="look" placeholder="Your notes on the light (optional)">
+  </section>
+
+  <section class="q" data-q="people">
+    <h2><span class="n">02</span> The people</h2>
+    <p>Same world, two proportions. Body shapes (slim, broad) are mixed in already.</p>
+    <label class="card" data-v="grownup"><span class="top"><input type="radio" name="people" value="grownup"> Grown-up proportions<span class="tag">showing</span></span>
+      <p>About 7 heads tall, like The Sims. Fits a realistic world; you read posture and clothes.</p>
+      <p><b>Risk:</b> faces are tiny from above, so who someone is comes from clothes and hair.</p></label>
+    <label class="card" data-v="toy"><span class="top"><input type="radio" name="people" value="toy"> Toy proportions<span class="tag">showing</span></span>
+      <p>Big head, short body, about 3 heads tall, like Animal Crossing or Club Penguin. Readable and cute from far away.</p>
+      <p><b>Risk:</b> clashes a little with realistic materials; furniture feels big around them.</p></label>
+    <input class="note" data-note="people" placeholder="Your notes on the people (optional)">
+  </section>
+
+  <section class="q" data-q="miniature">
+    <h2><span class="n">03</span> The miniature effect</h2>
+    <p>A blur at the top and bottom of the screen that makes the world read as a model. Only when zoomed out; close up it's always off, so it never gets in the way of editing. Press <i>Far</i> to see it.</p>
+    <label class="card" data-v="off"><span class="top"><input type="radio" name="miniature" value="off"> Off<span class="tag">showing</span></span>
+      <p>Everything sharp at every zoom.</p></label>
+    <label class="card" data-v="light"><span class="top"><input type="radio" name="miniature" value="light"> Light<span class="tag">showing</span></span>
+      <p>A hint of tilt-shift. Reads as a model without hiding your neighbors' work.</p></label>
+    <label class="card" data-v="strong"><span class="top"><input type="radio" name="miniature" value="strong"> Strong<span class="tag">showing</span></span>
+      <p>Very toy-like. Hides more at the edges of the screen.</p></label>
+    <input class="note" data-note="miniature" placeholder="Your notes on the miniature effect (optional)">
+  </section>
+
+  <div class="picks" id="picks">
+    <h2>Your picks</h2>
+    <p>Add anything else, then copy and paste it back to me.</p>
+    <input class="note" data-note="general" placeholder="Anything else: what felt right, what didn't">
+    <textarea id="summary" readonly></textarea>
+    <button class="primary" id="copy">Copy my choices</button><span id="copied"></span>
+  </div>
+  <p class="foot">Try <b>Phone quality</b> to see what a phone would draw: lower resolution, no corner shading, smaller shadows. The number in the corner is the time per frame (16.7 ms = 60 fps).</p>
+</aside>
+
+<script type="module">
+import './main.js';
+
+const labels = {
+  look: { A: 'A · Sunny model village', B: 'B · Soft overcast miniature', C: 'C · Golden hour' },
+  people: { grownup: 'Grown-up proportions', toy: 'Toy proportions' },
+  miniature: { off: 'Off', light: 'Light', strong: 'Strong' },
+};
+const titles = { look: '01 The light and color', people: '02 The people', miniature: '03 The miniature effect' };
+const setters = { look: 'setLook', people: 'setPeople', miniature: 'setMiniature' };
+
+function show(q, v) {
+  window.board[setters[q]](v);
+  document.querySelectorAll(`[data-q="${q}"] .card`).forEach((c) => c.classList.toggle('showing', c.dataset.v === v));
+}
+function summary() {
+  const lines = ['Expanse test · Style board 01 · my picks', ''];
+  for (const q of Object.keys(labels)) {
+    const picked = document.querySelector(`input[name="${q}"]:checked`);
+    lines.push(`${titles[q]}: ${picked ? labels[q][picked.value] : '(not picked)'}`);
+    const n = document.querySelector(`[data-note="${q}"]`).value.trim();
+    if (n) lines.push(`  notes: ${n}`);
+  }
+  const g = document.querySelector('[data-note="general"]').value.trim();
+  if (g) lines.push('', `Anything else: ${g}`);
+  document.getElementById('summary').value = lines.join('\n');
+}
+
+document.querySelectorAll('.q').forEach((sec) => {
+  const q = sec.dataset.q;
+  sec.querySelectorAll('.card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.tagName !== 'INPUT') e.preventDefault(); // clicking the card shows; the tick box picks
+      show(q, card.dataset.v);
+      summary();
+    });
+  });
+});
+document.querySelectorAll('.note').forEach((n) => n.addEventListener('input', summary));
+document.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => window.board.zoom(b.dataset.zoom)));
+const phone = document.getElementById('phone');
+phone.addEventListener('click', () => {
+  const on = phone.getAttribute('aria-pressed') !== 'true';
+  phone.setAttribute('aria-pressed', on);
+  window.board.setPhone(on);
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  summary();
+  const text = document.getElementById('summary').value;
+  try { await navigator.clipboard.writeText(text); document.getElementById('copied').textContent = 'Copied.'; }
+  catch { document.getElementById('summary').select(); document.getElementById('copied').textContent = 'Selected; press copy.'; }
+});
+
+// start: show A, grown-up, light; nothing picked
+const s = window.board.state;
+phone.setAttribute('aria-pressed', s.phone);
+show('look', 'A'); show('people', 'grownup'); show('miniature', 'light');
+summary();
+</script>
+</body>
+</html>
