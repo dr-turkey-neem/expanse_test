@@ -38,6 +38,8 @@ const previewClock = new THREE.Clock();
 
 // ---------- you ----------
 const me = await askWhoYouAre();
+const testAs = new URLSearchParams(location.search).get('as'); // ?as=name: this tab is another player, for testing
+if (testAs) me.name = testAs.slice(0, 24);
 previewing = false;
 const start = new THREE.Vector3((Math.random() - 0.5) * 6, 0, 8 + Math.random() * 3); // the south side of the plaza
 const you = makePerson(scene, me, start.x, start.z);

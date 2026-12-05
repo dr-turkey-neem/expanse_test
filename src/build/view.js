@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BUILD } from '../config.js';
 import { PIECES, PAINTS } from './catalog.js';
-import { axis, ck } from './model.js';
+import { axis, ck, cellOf } from './model.js';
 import { canBuildAt } from './rules.js';
 import { findRooms } from './rooms.js';
 import { drawPiece, drawCells, drawRoof, DRAW } from './draw.js';
@@ -27,7 +27,13 @@ export function createView(scene, world) {
   const chunks = new Map(); // 'layer|cx,cz' → group
   let roofs = new Map(); // room key → { mesh, room }
   let rooms = [];
-  let roomsDirty = true, lifted = null;
+  let roomsDirty = true, floorsDirty = false, lifted = null;
+  /** How high a piece stands: on a floor if there is one under it (p.y is height above that). */
+  function baseY(p) {
+    const kind = PIECES[p.type]?.kind;
+    if (kind === 'wall' || kind === 'opening') return 0;
+    return (p.y || 0) + (world.cells.f.has(ck(cellOf(p.x), cellOf(p.z))) ? BUILD.floorTop : 0);
+  }
 
   // ---------- pieces ----------
   function dispose(g) {
@@ -51,7 +57,7 @@ export function createView(scene, world) {
     const inner = drawPiece(p, openings);
     const g = new THREE.Group();
     g.add(inner);
-    g.position.set(p.x, p.y || 0, p.z);
+    g.position.set(p.x, baseY(p), p.z);
     g.rotation.y = p.r;
     g.userData.pieceId = id;
     root.add(g);
@@ -71,7 +77,7 @@ export function createView(scene, world) {
   function changed(op, before) {
     if (op.o === 'cells') {
       for (const [ix, iz] of op.cells) dirtyChunk(op.layer, ix, iz);
-      if (op.layer === 'f') roomsDirty = true;
+      if (op.layer === 'f') roomsDirty = floorsDirty = true;
       return;
     }
     const id = op.o === 'put' ? op.p.id : op.id;
@@ -220,6 +226,10 @@ export function createView(scene, world) {
     for (const key of dirtyChunks) drawChunk(key);
     dirtyChunks.clear();
     if (roomsDirty) updateRooms();
+    if (floorsDirty) {
+      floorsDirty = false;
+      for (const o of objs.values()) if (!o.host) o.g.position.y = baseY(o.p) + (o.lift || 0);
+    }
 
     // drop-in bounce
     const { height, time, squash } = BUILD.drop;
@@ -241,7 +251,7 @@ export function createView(scene, world) {
       const want = id === lifted ? BUILD.lift : 0;
       o.lift = (o.lift || 0) + (want - (o.lift || 0)) * (1 - Math.exp(-dt * BUILD.liftEase));
       if (Math.abs(o.lift) < 0.002 && id !== lifted) o.lift = 0;
-      o.g.position.y = (o.p.y || 0) + o.lift;
+      o.g.position.y = baseY(o.p) + o.lift;
     }
 
     // cutaway: close up (or building), roofs lift off and the walls in front of a room drop low
@@ -282,6 +292,7 @@ export function createView(scene, world) {
     signs,
     update,
     bounce(id) { bounce.set(id, 0); },
+    baseY,
     lift(id) { lifted = id; },
     setOverlay(on, pid) { if (on) paintOverlay(pid); overlayOn = on; },
     get rooms() { return rooms; },

@@ -14,6 +14,7 @@ import { tex } from '../world/textures.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
 
 const STEP = Math.PI / 4;
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const hintFor = {
   place: 'Tap where it goes, or drag it there',
   opening: 'Drop it onto a wall',
@@ -131,19 +132,23 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
 
   // ---------- entering and leaving build mode ----------
   const saved = {};
-  let glide = null;
+  const tmp = new THREE.Vector3(), sph = new THREE.Spherical();
+  let glide = null, back = null;
   function enter() {
     const mine = myPlot();
     if (!mine || active) return;
     active = true;
-    Object.assign(saved, { mouse: { ...controls.mouseButtons }, touches: { ...controls.touches }, pan: controls.enablePan, ssp: controls.screenSpacePanning });
+    sph.setFromVector3(tmp.subVectors(camera.position, controls.target));
+    Object.assign(saved, { mouse: { ...controls.mouseButtons }, touches: { ...controls.touches }, pan: controls.enablePan, ssp: controls.screenSpacePanning, radius: sph.radius, phi: sph.phi });
+    back = null;
     controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     controls.enablePan = true;
     controls.screenSpacePanning = false;
     const [cx, cz] = center(SPACES.find((s) => s.id === mine));
     // aim a little toward the plaza so the house and the street both show
-    glide = { target: new THREE.Vector3(cx * 0.92, 0, cz * 0.92), dist: BUILD.camera.distance, polar: BUILD.camera.polar };
+    const narrow = THREE.MathUtils.clamp(0.9 / camera.aspect, 1, BUILD.camera.phoneZoomOut); // portrait phones step back a little
+    glide = { target: new THREE.Vector3(cx * 0.92, 0, cz * 0.92), dist: BUILD.camera.distance * narrow, polar: BUILD.camera.polar };
     view.setOverlay(true, pid);
     ui.setMode(true);
     setTab(tab);
@@ -161,6 +166,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     controls.enablePan = saved.pan;
     controls.screenSpacePanning = saved.ssp;
     glide = null;
+    back = { dist: saved.radius, polar: saved.phi }; // and the camera eases back to how you had it
     view.setOverlay(false);
     ui.setMode(false);
     refreshMain();
@@ -363,7 +369,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       g.position.set(pose.x, 0, pose.z);
       g.rotation.y = pose.r;
     } else {
-      g.position.set(p.x, (p.y || 0) + 0.04, p.z);
+      g.position.set(p.x, view.baseY(p) + 0.04, p.z);
       g.rotation.y = p.r;
     }
     ghostLook(g, ok);
@@ -778,7 +784,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const p = h && world.pieces.get(h.id);
     if (p && canEdit(world, pid, p) && p.id !== selected && PIECES[p.type].kind !== 'opening') {
       hoverRing.visible = true;
-      hoverRing.position.set(p.x, 0.07 + (p.y || 0), p.z);
+      hoverRing.position.set(p.x, 0.07 + view.baseY(p), p.z);
       hoverRing.scale.setScalar(radiusOf(p));
       renderer.domElement.style.cursor = 'grab';
     } else {
@@ -888,12 +894,22 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   addEventListener('pointerup', onUp);
   addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); cancelGesture(); });
   renderer.domElement.addEventListener('contextmenu', (e) => active && e.preventDefault());
+  // your own zoom or turn wins over a camera glide
+  renderer.domElement.addEventListener('wheel', () => { glide = null; back = null; }, { passive: true });
+  renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) glide = back = null; }, { passive: true });
 
   // for testing until coins exist: expanse.openTier(1)
-  window.expanse = Object.assign(window.expanse || {}, { openTier: (n) => myPlot() && net.send({ t: 'tier', plot: myPlot(), n }) });
+  window.expanse = Object.assign(window.expanse || {}, {
+    openTier: (n) => myPlot() && net.send({ t: 'tier', plot: myPlot(), n }),
+    /** Where a world point is on screen (for testing). */
+    screen(x, z, y = 0) {
+      const v = new THREE.Vector3(x, y, z).project(camera), r = renderer.domElement.getBoundingClientRect();
+      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+    },
+    pieces: () => [...world.pieces.values()],
+  });
 
   // ---------- every frame ----------
-  const tmp = new THREE.Vector3(), sph = new THREE.Spherical();
   function update(dt, t, dist) {
     if (!active) refreshMain();
     // the build camera glides in, then is yours to pan, turn and zoom
@@ -907,6 +923,14 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       camera.position.copy(controls.target).add(tmp.setFromSpherical(sph));
       if (controls.target.distanceTo(glide.target) < 0.05 && Math.abs(sph.radius - glide.dist) < 0.05) glide = null;
     }
+    if (back) {
+      const k = 1 - Math.exp(-dt * BUILD.camera.glide);
+      sph.setFromVector3(tmp.subVectors(camera.position, controls.target));
+      sph.radius += (back.dist - sph.radius) * k;
+      sph.phi += (back.polar - sph.phi) * k;
+      camera.position.copy(controls.target).add(tmp.setFromSpherical(sph));
+      if (Math.abs(sph.radius - back.dist) < 0.05 && Math.abs(sph.phi - back.polar) < 0.002) back = null;
+    }
     if (active) {
       const lim = 110;
       controls.target.x = THREE.MathUtils.clamp(controls.target.x, -lim, lim);
@@ -919,7 +943,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (p) {
       const def = PIECES[p.type];
       const o = view.objectOf(p.id);
-      let x = p.x, z = p.z, y = p.y || 0;
+      let x = p.x, z = p.z, y = view.baseY(p);
       if (def.kind === 'opening') { const pose = openingPose(world, p); if (pose) { x = pose.x; z = pose.z; } y = 0; }
       ring.visible = def.kind !== 'opening';
       ring.position.set(x, 0.08 + y + (o?.lift || 0), z);
@@ -927,8 +951,12 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       ringMesh.scale.setScalar(rad);
       const [ux, uz] = axis(p.r);
       knob.position.set(ux * rad, 0, uz * rad);
+      const W = viewport.clientWidth, H = viewport.clientHeight;
       tmp.set(x, y + Math.min(def.height, 2.4) + 0.5, z).project(camera);
-      if (tmp.z < 1) ui.placeRow(((tmp.x + 1) / 2) * viewport.clientWidth, ((1 - tmp.y) / 2) * viewport.clientHeight - 12);
+      const sx = ((tmp.x + 1) / 2) * W, top = ((1 - tmp.y) / 2) * H - 12;
+      tmp.set(x, y, z).project(camera);
+      const foot = ((1 - tmp.y) / 2) * H + radiusOf(p) * 18;
+      if (tmp.z < 1) ui.placeRow(sx, top, foot);
     } else if (floorSel) {
       tmp.set(floorSel.at.x, 0.6, floorSel.at.z).project(camera);
       ui.placeRow(((tmp.x + 1) / 2) * viewport.clientWidth, ((1 - tmp.y) / 2) * viewport.clientHeight - 12);

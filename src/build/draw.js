@@ -22,7 +22,7 @@ const dark = () => paint('#3a3330', 0.6);
 // world-scaled textures: meters per texture repeat
 const TEX = { plaster: ['plaster', 2.4], brick: ['brick', 2], wood: ['planks', 2], stone: ['stone', 2.4], grass: ['grass', 4], path: ['cobble', 3], sand: ['sand', 3], planks: ['planks', 2], tiles: ['tiles', 1.2], stoneFloor: ['flagstone', 1.8], roof: ['roof', 2] };
 export function surface(look, color = '#ffffff') {
-  if (look === 'water') return once('water', () => M('water', { color: '#4f93a8', roughness: 0.06, metalness: 0.2 }));
+  if (look === 'water') return once('water', () => M('water', { color: '#2f7896', roughness: 0.08, metalness: 0 }));
   return once(`surf|${look}|${color}`, () => {
     const [name] = TEX[look];
     const m = M(look === 'grass' ? 'grass' : 'surface', { color, map: tex(name, 1), roughness: look === 'tiles' ? 0.5 : 0.9, side: FLOORS.has(look) ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -364,13 +364,28 @@ export function hash(s) {
 
 // ---------- painted cells: ground and floors ----------
 const QUAD = [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]; // counter-clockwise from above
+const BLOB = Array.from({ length: 10 }, (_, k) => [Math.cos((k / 10) * Math.PI * 2) * 0.86, Math.sin((k / 10) * Math.PI * 2) * 0.86]); // in cells
+const GROUND_Y = { grass: 0.044, path: 0.046, sand: 0.048, water: 0.052 }; // each paint its own height, so they never flicker
 /** One mesh for a set of cells of one look. Floors get a slab with sides. */
 export function drawCells(list, look, layer, has) {
   const c = BUILD.cell;
-  const y = layer === 'f' ? BUILD.floorTop : look === 'water' ? 0.05 : 0.045;
+  const y = layer === 'f' ? BUILD.floorTop : GROUND_Y[look] ?? 0.045;
   const meters = texMeters(look);
   const pos = [], uv = [];
   for (const [ix, iz] of list) {
+    if (layer !== 'f') {
+      // ground paint: overlapping rounded cells, so edges come out soft instead of square
+      const mx = (ix + 0.5) * c, mz = (iz + 0.5) * c;
+      for (let k = 0; k < BLOB.length; k++) {
+        const [ax, az] = BLOB[k], [bx, bz] = BLOB[(k + 1) % BLOB.length];
+        for (const [px, pz] of [[0, 0], [bx, bz], [ax, az]]) {
+          const x = mx + px * c, z = mz + pz * c;
+          pos.push(x, y, z);
+          uv.push(x / meters, -z / meters);
+        }
+      }
+      continue;
+    }
     for (const [a, b] of QUAD) {
       const x = (ix + a) * c, z = (iz + b) * c;
       pos.push(x, y, z);

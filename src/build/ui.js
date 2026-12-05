@@ -32,7 +32,7 @@ const CSS = `
 .bx-item .sw{background-size:cover;background-position:center}
 .bx-item span{font-size:11px;font-weight:600;line-height:1.15;text-align:center;pointer-events:none}
 .bx-item[aria-pressed=true]{border-color:#245e50;background:#eaf2ec}
-.bx-row{position:absolute;left:0;top:0;pointer-events:auto;display:flex;gap:4px;align-items:center;flex-wrap:wrap;max-width:min(92vw,420px);
+.bx-row{position:absolute;left:0;top:0;pointer-events:auto;display:flex;gap:4px;align-items:center;flex-wrap:wrap;width:max-content;max-width:min(92vw,420px);
   background:#fffef9f2;border-radius:16px;padding:6px;box-shadow:0 4px 18px #0003;transform:translate(-50%,-100%);backdrop-filter:blur(8px)}
 .bx-row .sw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0002;padding:0}
 .bx-row .sw[aria-pressed=true]{box-shadow:0 0 0 2px #245e50}
@@ -41,7 +41,7 @@ const CSS = `
 .bx-row .rm{color:#a33}
 .bx-row .div{width:1px;height:22px;background:#0001;margin:0 2px}
 body.building #hud .bottom, body.building #times{display:none!important}
-@media (max-width:640px){.bx-item{width:68px}.bx-item img,.bx-item .sw{width:56px;height:46px}.bx-tabs button{padding:6px 9px;font-size:13px}}
+@media (max-width:640px){.bx-item{width:68px}.bx-item img,.bx-item .sw{width:56px;height:46px}.bx-tabs{gap:0;padding:0 6px 4px}.bx-tabs button{padding:6px 8px;font-size:13px}.bx-tabs .turn{padding:6px 10px}.bx-tabs .turn .w{display:none}.bx-hint{padding:0 12px 4px}}
 `;
 
 export function createUI(on) {
@@ -84,7 +84,7 @@ export function createUI(on) {
   tabs.append(sp);
   const turn = document.createElement('button');
   turn.className = 'turn';
-  turn.textContent = '↻ Turn';
+  turn.innerHTML = '↻<span class="w"> Turn</span>';
   turn.title = 'Turn (R)';
   turn.onclick = on.turn;
   tabs.append(turn);
@@ -143,12 +143,14 @@ export function createUI(on) {
       });
       row.hidden = false;
     },
-    placeRow(x, y) {
-      const w = row.offsetWidth / 2;
+    /** Over the piece (its top at yTop), or under it (its foot at yFoot) when there's no room above. */
+    placeRow(x, yTop, yFoot = yTop) {
+      const w = row.offsetWidth / 2, h = row.offsetHeight;
       const nx = Math.min(innerWidth - w - 8, Math.max(w + 8, x));
-      const ny = Math.max(row.offsetHeight + 60, y);
+      const above = yTop - h > 60;
+      row.style.transform = above ? 'translate(-50%,-100%)' : 'translate(-50%,0)';
       row.style.left = `${nx}px`;
-      row.style.top = `${ny}px`;
+      row.style.top = `${above ? yTop : Math.min(yFoot + 16, innerHeight - h - 8)}px`;
     },
     hideRow() { row.hidden = true; },
     get rowShown() { return !row.hidden; },

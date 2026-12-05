@@ -60,8 +60,8 @@ export const BUILD = {
   liftEase: 14,
   previewOpacity: 0.55,
   blockedOpacity: 0.16, // the ghost where a piece won't drop
-  glow: { color: '#ffd98a', opacity: 0.26, pulse: 0.07, dim: 0.34 },
-  camera: { distance: 40, polar: 0.62, glide: 3.2 }, // build view: closer and steeper, glides in
+  glow: { color: '#fff1c9', opacity: 0.18, pulse: 0.05, dim: 0.5 }, // your land glows, the rest dims
+  camera: { distance: 40, polar: 0.62, glide: 3.2, phoneZoomOut: 1.5 }, // build view: closer and steeper, glides in
   cutaway: { near: 26, far: 38, low: 0.16 }, // roofs lift and front walls drop below `near`
   colors: ['#f2ede2', '#d9b38c', '#a7764c', '#5e7f6a', '#3b5b92', '#b8577a', '#e0a43c', '#3e4f4b'],
 };
