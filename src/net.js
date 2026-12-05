@@ -1,4 +1,6 @@
-// The connection to this block's room. Day 1: who is here and where they are.
+// The connection to this block's room: who is here and where they are, and (from day 2)
+// what's built. Two ids: the tab id is this connection (two tabs are two people walking
+// around); the player key is you, kept in the browser, so your plot stays yours.
 import PartySocket from 'partysocket';
 import { BLOCK, NET } from './config.js';
 
@@ -12,12 +14,24 @@ function tabId() {
   return id;
 }
 
+/** Your player key. `?as=name` gives a tab its own player, to test with two people. */
+export function playerKey() {
+  const as = new URLSearchParams(location.search).get('as');
+  if (as) return `as-${as.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24)}-key`;
+  let k = localStorage.getItem('expanse.key');
+  if (!k) {
+    k = crypto.randomUUID();
+    localStorage.setItem('expanse.key', k);
+  }
+  return k;
+}
+
 export function connect(me, handlers) {
   const room = new URLSearchParams(location.search).get('block') || BLOCK.room;
   const socket = new PartySocket({ host: location.host, party: 'block', room, id: tabId() });
   let last = { x: NaN, z: NaN, h: NaN }, lastSent = 0;
 
-  const hello = () => socket.send(JSON.stringify({ t: 'hello', name: me.name, kind: me.kind, color: me.color, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+  const hello = () => socket.send(JSON.stringify({ t: 'hello', key: playerKey(), name: me.name, kind: me.kind, color: me.color, x: me.pos().x, z: me.pos().z, h: me.heading() }));
   socket.addEventListener('open', () => { hello(); handlers.status?.('online'); });
   socket.addEventListener('close', () => handlers.status?.('reconnecting'));
   socket.addEventListener('message', (e) => {
@@ -27,6 +41,7 @@ export function connect(me, handlers) {
     else if (m.t === 'join') handlers.join?.(m.p);
     else if (m.t === 'leave') handlers.leave?.(m.id);
     else if (m.t === 'pose') handlers.pose?.(m);
+    else handlers.message?.(m); // world, plot, ops, fix: the building tools
   });
 
   return {
@@ -42,5 +57,7 @@ export function connect(me, handlers) {
       socket.send(JSON.stringify({ t: 'pose', x: +p.x.toFixed(2), z: +p.z.toFixed(2), h: +h.toFixed(2), s: +speed.toFixed(2) }));
     },
     rehello: hello,
+    /** Sends a building message. Offline edits are dropped: the room sends the whole block again on reconnect. */
+    send(m) { if (socket.readyState === 1) socket.send(JSON.stringify(m)); },
   };
 }

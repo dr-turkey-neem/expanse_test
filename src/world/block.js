@@ -52,16 +52,7 @@ export function buildBlock(scene) {
     }
   }
 
-  // ---- plots: empty land waiting for someone, a few trees in the far corner ----
-  for (const p of plots()) {
-    const [cx, cz] = center(p);
-    sign(root, cx - p.gx * 3.2, cz - p.gz * 3.2 + 0.0, 0, `Plot ${p.n}`, 'free land');
-    const ox = cx + p.gx * 11, oz = cz + p.gz * 11;
-    tree(root, ox, oz, 1.2, r);
-    tree(root, ox - p.gx * 4, oz + p.gz * 1.5, 0.9, r);
-    bush(root, ox + p.gx * 1.5, oz - p.gz * 4.5, 1.3);
-    rock(root, ox - p.gx * 2, oz - p.gz * 2.5, 1.4, r);
-  }
+  // ---- plots: their signs and first trees are built pieces now (src/build/), so owners can change them ----
 
   // ---- shared edges: a little life on each, away from the paths ----
   for (const sp of SPACES.filter((s) => s.kind === 'edge')) {

@@ -6,6 +6,7 @@ import { createLook, timeFromClock } from './look.js';
 import { makePerson, dressPerson, stepPerson } from './people/kinds.js';
 import { connect } from './net.js';
 import { askWhoYouAre, hud } from './hud.js';
+import { createBuilder } from './build/index.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -37,6 +38,8 @@ const previewClock = new THREE.Clock();
 
 // ---------- you ----------
 const me = await askWhoYouAre();
+const testAs = new URLSearchParams(location.search).get('as'); // ?as=name: this tab is another player, for testing
+if (testAs) me.name = testAs.slice(0, 24);
 previewing = false;
 const start = new THREE.Vector3((Math.random() - 0.5) * 6, 0, 8 + Math.random() * 3); // the south side of the plaza
 const you = makePerson(scene, me, start.x, start.z);
@@ -44,6 +47,7 @@ you.heading = Math.PI;
 you.root.rotation.y = Math.PI;
 
 // ---------- everyone else ----------
+let builder = null; // the building tools (src/build/), made once the camera exists
 const others = new Map();
 const labels = document.getElementById('labels');
 function addOther(p) {
@@ -86,6 +90,7 @@ const net = connect(
       a.maxSpeed = Math.max(MOVE.walk, (m.s || 0) * 1.15);
     },
     status: hud.setStatus,
+    message: (m) => builder?.onMessage(m),
   },
 );
 hud.setRoom(net.room);
@@ -106,6 +111,7 @@ let zoomGoal = null;
 renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive: true });
 renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
 hud.onZoom((k) => (zoomGoal = CAMERA.zoom[k]));
+builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
 const ray = new THREE.Raycaster();
@@ -117,7 +123,7 @@ scene.add(marker);
 let markerT = 1, down = null, lastTap = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down) return;
+  if (!down || builder.active) return (down = null);
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
@@ -174,10 +180,13 @@ function frame() {
     camera.position.copy(controls.target).add(offset.setLength(nd));
     dist = nd;
   }
-  const want = v.copy(you.root.position).setY(you.height * 0.5);
-  const delta = want.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * CAMERA.follow));
-  controls.target.add(delta);
-  camera.position.add(delta);
+  if (!builder.active) { // while building, the camera is free to pan around your land
+    const want = v.copy(you.root.position).setY(you.height * 0.5);
+    const delta = want.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * CAMERA.follow));
+    controls.target.add(delta);
+    camera.position.add(delta);
+  }
+  builder.update(dt, t, dist);
   controls.update();
 
   look.followShadow(controls.target, dist);
