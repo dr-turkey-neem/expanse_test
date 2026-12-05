@@ -1,4 +1,4 @@
-// The connection to this block's room. Day 1: who is here and where they are.
+// The connection to this block's room: who is here, how they look, where they are, their emotes.
 import PartySocket from 'partysocket';
 import { BLOCK, NET } from './config.js';
 
@@ -17,7 +17,12 @@ export function connect(me, handlers) {
   const socket = new PartySocket({ host: location.host, party: 'block', room, id: tabId() });
   let last = { x: NaN, z: NaN, h: NaN }, lastSent = 0;
 
-  const hello = () => socket.send(JSON.stringify({ t: 'hello', name: me.name, kind: me.kind, color: me.color, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+  // `me.profile()` is read each time, so a changed name, form or look goes out with the next hello
+  const hello = () => {
+    if (socket.readyState !== 1) return;
+    const { name, kind, color, look } = me.profile();
+    socket.send(JSON.stringify({ t: 'hello', name, kind, color, look, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+  };
   socket.addEventListener('open', () => { hello(); handlers.status?.('online'); });
   socket.addEventListener('close', () => handlers.status?.('reconnecting'));
   socket.addEventListener('message', (e) => {
@@ -27,6 +32,7 @@ export function connect(me, handlers) {
     else if (m.t === 'join') handlers.join?.(m.p);
     else if (m.t === 'leave') handlers.leave?.(m.id);
     else if (m.t === 'pose') handlers.pose?.(m);
+    else if (m.t === 'emote') handlers.emote?.(m);
   });
 
   return {
@@ -42,5 +48,6 @@ export function connect(me, handlers) {
       socket.send(JSON.stringify({ t: 'pose', x: +p.x.toFixed(2), z: +p.z.toFixed(2), h: +h.toFixed(2), s: +speed.toFixed(2) }));
     },
     rehello: hello,
+    emote(e) { if (socket.readyState === 1) socket.send(JSON.stringify({ t: 'emote', e })); },
   };
 }

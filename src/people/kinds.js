@@ -1,15 +1,17 @@
 // Kinds of people. Each kind has its own body and its own way of moving.
-// Day 1: grown-up, toy, wisp. Ghosts, lizard people and others slot in here later.
+// Everyone starts as a wisp (src/people/wisp.js); toy and grown-up are bodies grown with coins.
+// Ghosts, lizard people and others slot in here later.
 import * as THREE from 'three';
-import { MOVE } from '../config.js';
+import { MOVE, WISP } from '../config.js';
+import { buildWisp, animateWisp, trailWisp, cleanLook, dotTexture } from './wisp.js';
 
 export const KINDS = {
-  grownup: { label: 'Grown-up', blurb: 'Sims proportions' },
-  toy: { label: 'Toy', blurb: 'big head, short legs' },
   wisp: { label: 'Wisp', blurb: 'a floating glow' },
+  toy: { label: 'Toy', blurb: 'big head, short legs' },
+  grownup: { label: 'Grown-up', blurb: 'Sims proportions' },
 };
 
-export const COLORS = ['#2f7d6d', '#c9824f', '#b8577a', '#3b5b92', '#e0a43c', '#7a5bb5', '#d9534f', '#5c9b4a'];
+export const COLORS = ['#2f7d6d', '#c9824f', '#b8577a', '#3b5b92', '#e0a43c', '#7a5bb5', '#d9534f', '#5c9b4a', '#4fb3bf', '#d8e2f0'];
 
 const SKIN = ['#f0c8a8', '#d9a07a', '#b97a52', '#8d5a3b', '#5e3a24'];
 const HAIR = ['#2b1d14', '#121212', '#b5763a', '#d8b16a', '#8a3b22', '#9aa0a6'];
@@ -29,7 +31,7 @@ const PROPS = {
 const mats = new Map();
 function mat(color, rough = 0.8, extra = {}) {
   const k = color + rough + JSON.stringify(extra);
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }));
+  if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }), { userData: { shared: true } }));
   return mats.get(k);
 }
 function part(parent, geo, m, x, y, z, cast = true) {
@@ -41,13 +43,13 @@ function part(parent, geo, m, x, y, z, cast = true) {
   return mesh;
 }
 
-function buildHuman(a, P) {
+function buildHuman(f, a, P) {
   const h = hash(a.name);
   const look = {
     skin: SKIN[h % SKIN.length], hair: HAIR[(h >> 4) % HAIR.length], pants: PANTS[(h >> 8) % PANTS.length],
     shirt: a.color, shoes: '#3a2a20', broad: (h >> 12) % 2 ? 1.28 : 1,
   };
-  const body = a.body;
+  const body = f.body;
   const legs = [];
   for (const s of [-1, 1]) {
     const hip = new THREE.Group();
@@ -75,76 +77,198 @@ function buildHuman(a, P) {
   const hair = part(head, new THREE.SphereGeometry(P.headR * 1.07, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(look.hair, 0.9), 0, P.headR * 0.08, -P.headR * 0.08);
   hair.rotation.x = -0.25;
   for (const s of [-1, 1]) part(head, new THREE.SphereGeometry(P.headR * 0.11, 8, 6), mat('#1d1d1f', 0.4), s * P.headR * 0.36, P.headR * 0.05, P.headR * 0.92, false);
-  a.parts = { legs, arms, head };
-  a.height = P.headY + P.headR;
+  f.parts = { legs, arms, head };
+  f.height = P.headY + P.headR;
 }
 
-function animateHuman(a) {
-  const { legs, arms, head } = a.parts;
-  const sw = Math.sin(a.phase) * (a.kind === 'toy' ? 0.8 : 0.65) * a.move;
+function animateHuman(f, a) {
+  const { legs, arms, head } = f.parts;
+  const toy = f.kind === 'toy';
+  const sw = Math.sin(a.phase) * (toy ? 0.8 : 0.65) * a.move;
   legs[0].rotation.x = sw;
   legs[1].rotation.x = -sw;
   arms[0].rotation.x = -sw * 0.8;
   arms[1].rotation.x = sw * 0.8;
   arms[0].rotation.z = -0.06;
   arms[1].rotation.z = 0.06;
-  const bob = a.kind === 'toy' ? 0.06 : 0.045;
-  a.body.position.y = Math.abs(Math.cos(a.phase)) * bob * a.move + Math.sin(a.phase * 0.35) * 0.006 * (1 - a.move);
-  a.body.rotation.z = a.kind === 'toy' ? Math.sin(a.phase) * 0.08 * a.move : 0; // the toy waddles
+  const bob = toy ? 0.06 : 0.045;
+  f.body.position.y = Math.abs(Math.cos(a.phase)) * bob * a.move + Math.sin(a.phase * 0.35) * 0.006 * (1 - a.move);
+  f.body.rotation.set(0, 0, toy ? Math.sin(a.phase) * 0.08 * a.move : 0); // the toy waddles
   head.rotation.y = Math.sin(a.phase * 0.21) * 0.25 * (1 - a.move);
-}
-
-function buildWisp(a) {
-  const c = new THREE.Color(a.color);
-  const glow = new THREE.Color(a.color).lerp(new THREE.Color('#ffffff'), 0.2);
-  const body = a.body;
-  const float = new THREE.Group();
-  float.position.y = 1.15;
-  body.add(float);
-  const core = part(float, new THREE.SphereGeometry(0.36, 28, 20), new THREE.MeshStandardMaterial({ color: glow, emissive: c, emissiveIntensity: 1.6, roughness: 0.3 }), 0, 0, 0);
-  const halo = part(float, new THREE.SphereGeometry(0.56, 24, 16), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.22, depthWrite: false }), 0, 0, 0, false);
-  const tail = part(float, new THREE.ConeGeometry(0.24, 0.9, 16), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.35, depthWrite: false }), 0, -0.05, -0.5, false);
-  tail.rotation.x = -Math.PI / 2;
-  for (const s of [-1, 1]) {
-    const eye = part(float, new THREE.SphereGeometry(0.045, 10, 8), mat('#1d1d1f', 0.3), s * 0.12, 0.06, 0.33, false);
-    eye.scale.y = 1.5;
+  // wave: the right arm goes up and waves
+  const e = a.emote;
+  if (e?.k === 'wave') {
+    const p = e.t / e.dur, env = Math.sin(Math.PI * Math.min(1, p));
+    arms[0].rotation.x = 0;
+    arms[0].rotation.z = -0.06 - env * (2.5 + Math.sin(p * Math.PI * 8) * 0.3);
   }
-  const sparks = [];
-  for (let i = 0; i < 4; i++) sparks.push(part(float, new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff8e0' }), 0, 0, 0, false));
-  a.parts = { float, core, halo, tail, sparks };
-  a.height = 1.6;
 }
 
-function animateWisp(a, t) {
-  const { float, halo, tail, sparks } = a.parts;
-  float.position.y = 1.15 + Math.sin(t * 2.1 + a.seed) * 0.08;
-  float.rotation.x = a.move * 0.35; // leans into the drift
-  tail.scale.set(1, 1 + a.speed * 0.25, 1);
-  tail.position.z = -0.5 - a.speed * 0.08;
-  halo.scale.setScalar(1 + Math.sin(t * 3 + a.seed) * 0.06);
-  sparks.forEach((s, i) => {
-    const ang = t * (1.4 + i * 0.3) + i * 1.7 + a.seed;
-    s.position.set(Math.cos(ang) * 0.55, Math.sin(ang * 1.3) * 0.25, Math.sin(ang) * 0.55);
+function buildForm(a, kind) {
+  const f = { kind, body: new THREE.Group(), parts: null, height: 1.6 };
+  if (kind === 'wisp') buildWisp(f, a, a.look);
+  else buildHuman(f, a, PROPS[kind] || PROPS.grownup);
+  return f;
+}
+
+function animateForm(f, a, t, dt) {
+  if (f.kind === 'wisp') {
+    f.body.position.y = 0;
+    f.body.rotation.set(0, 0, 0);
+    animateWisp(f, a, t, dt);
+  } else animateHuman(f, a);
+}
+
+function dispose(obj) {
+  obj.removeFromParent();
+  obj.traverse((o) => {
+    o.geometry?.dispose();
+    if (o.material && !o.material.userData.shared) o.material.dispose();
   });
 }
 
-/** A person in the world. `name`, `kind` and `color` decide how they look. */
-export function makePerson(scene, { name, kind, color }, x = 0, z = 0) {
+/** A person in the world. `name`, `kind`, `color` and `look` (the wisp's choices) decide how they look. */
+export function makePerson(scene, profile, x = 0, z = 0) {
   const root = new THREE.Group();
   root.position.set(x, 0, z);
   scene.add(root);
-  const a = { root, name, kind, color, vel: new THREE.Vector3(), target: null, heading: 0, move: 0, speed: 0, phase: Math.random() * 6, seed: Math.random() * 10, maxSpeed: MOVE.walk };
-  dressPerson(a, { name, kind, color });
+  const a = { root, vel: new THREE.Vector3(), target: null, heading: 0, move: 0, speed: 0, phase: Math.random() * 6, seed: Math.random() * 10, maxSpeed: MOVE.walk };
+  dressPerson(a, profile);
   return a;
 }
 
-export function dressPerson(a, { name = a.name, kind = a.kind, color = a.color }) {
-  Object.assign(a, { name, kind, color });
-  for (const c of [...a.root.children]) a.root.remove(c);
-  a.body = new THREE.Group();
-  a.root.add(a.body);
-  if (kind === 'wisp') buildWisp(a);
-  else buildHuman(a, PROPS[kind] || PROPS.grownup);
+/**
+ * Changes how someone looks. `how`: nothing for a quick pop, 'switch' to morph into another
+ * form, 'unlock' for the bigger moment the first time a body is grown.
+ */
+export function dressPerson(a, { name = a.name, kind = a.kind, color = a.color, look = a.look }, how = null) {
+  Object.assign(a, { name, kind: KINDS[kind] ? kind : 'wisp', color, look: cleanLook(look) });
+  const next = buildForm(a, a.kind);
+  const old = a.form;
+  if (old && how) {
+    if (a.prev) dispose(a.prev.body);
+    if (a.morph) dispose(a.morph.fx);
+    a.prev = old;
+    a.morph = { t: 0, dur: WISP.morph[how] || WISP.morph.switch, big: how === 'unlock', fx: morphFx(a, how === 'unlock'), burst: false };
+    a.root.add(a.morph.fx);
+    a.emote = null;
+    next.body.scale.setScalar(0.001);
+  } else if (old) {
+    dispose(old.body);
+    if (a.morph) next.body.scale.copy(old.body.scale);
+    else a.pop = 0;
+  }
+  a.form = next;
+  a.root.add(next.body);
+  a.height = next.height;
+}
+
+/** Takes someone out of the world for good. */
+export function removePerson(a) {
+  for (const o of [a.form?.body, a.prev?.body, a.morph?.fx]) if (o) dispose(o);
+  a.root.removeFromParent();
+}
+
+/** Plays an emote: 'bounce', 'spin', 'wave' or 'brighten'. Ignored mid-morph. */
+export function emote(a, k) {
+  if (a.morph || !WISP.emote[k]) return;
+  a.emote = { k, t: 0, dur: WISP.emote[k] };
+  if (k === 'brighten' && a.kind !== 'wisp') {
+    // bodies don't glow, so they get a little shower of sparkles instead
+    const fx = burstFx(a, 18, 0.9);
+    a.root.add(fx);
+    a.sparkle = { fx, t: 0 };
+  }
+}
+
+// ---------- the morph: a wisp grows into a body, a body folds back into a wisp ----------
+
+function burstFx(a, n, y) {
+  const c = new THREE.Color(a.color).lerp(new THREE.Color('#fff4d8'), 0.45);
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 4);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.2, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false;
+  pts.userData.motes = Array.from({ length: n }, (_, i) => {
+    const ang = (i / n) * Math.PI * 2 + Math.random() * 0.4, up = 1.2 + Math.random() * 2.2, out = 1.4 + Math.random() * 1.8;
+    return { x: 0, y, z: 0, vx: Math.cos(ang) * out, vy: up, vz: Math.sin(ang) * out };
+  });
+  pts.userData.color = c;
+  return pts;
+}
+
+function stepBurst(pts, dt, q) {
+  const pos = pts.geometry.attributes.position, col = pts.geometry.attributes.color, c = pts.userData.color;
+  pts.userData.motes.forEach((m, i) => {
+    m.vy -= 3.2 * dt;
+    m.vx *= Math.exp(-1.5 * dt); m.vz *= Math.exp(-1.5 * dt);
+    m.x += m.vx * dt; m.y = Math.max(0.05, m.y + m.vy * dt); m.z += m.vz * dt;
+    pos.setXYZ(i, m.x, m.y, m.z);
+    col.setXYZW(i, c.r, c.g, c.b, (1 - q) * (0.6 + 0.4 * Math.sin(q * 30 + i)));
+  });
+  pos.needsUpdate = col.needsUpdate = true;
+}
+
+function morphFx(a, big) {
+  const fx = new THREE.Group();
+  const c = new THREE.Color(a.color).lerp(new THREE.Color('#fff4d8'), 0.5);
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  flash.position.y = 0.95;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  const burst = burstFx(a, big ? 30 : 14, 0.95);
+  burst.visible = false;
+  fx.add(flash, ring, burst);
+  fx.userData = { flash, ring, burst };
+  return fx;
+}
+
+const ss = (e0, e1, x) => THREE.MathUtils.smoothstep(x, e0, e1);
+const backOut = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
+
+function stepMorph(a, dt) {
+  const m = a.morph;
+  m.t += dt;
+  const p = Math.min(1, m.t / m.dur);
+  const H = m.big ? 0.5 : 0.42; // the moment the old form is gone and the new one starts to grow
+  const { flash, ring, burst } = m.fx.userData;
+
+  // the old form: a big moment swells and spins up first, then folds into the light
+  if (a.prev) {
+    const b = a.prev.body;
+    const swell = m.big ? 0.35 * ss(0, H * 0.7, p) : 0;
+    const s = Math.max(0.001, (1 + swell) * (1 - ss(m.big ? H * 0.6 : 0, H, p)));
+    b.scale.setScalar(s);
+    m.spin = (m.spin || 0) + (m.big ? 2 + 40 * p * p : 14 * p) * dt;
+    b.rotation.y += m.spin;
+    b.position.y += (m.big ? 0.4 : 0.15) * ss(0, H, p);
+    if (p >= H) { dispose(b); a.prev = null; }
+  }
+
+  // the light in between
+  const fs = 0.3 + 1.0 * ss(0.05, H, p) + 0.9 * ss(H, H + 0.25, p);
+  flash.scale.setScalar(fs * (m.big ? 1.15 : 1));
+  flash.material.opacity = 0.85 * ss(0.05, H, p) * (1 - ss(H, H + 0.2, p));
+
+  // the new form grows out of it
+  const q = Math.max(0, (p - H) / (1 - H));
+  const b = a.form.body;
+  b.scale.setScalar(Math.max(0.001, q <= 0 ? 0 : backOut(Math.min(1, q / 0.7))));
+  b.rotation.y += (1 - ss(0, 1, q)) * Math.PI * (m.big ? 2 : 1);
+  if (q > 0) {
+    if (!m.burst) { m.burst = true; burst.visible = true; }
+    stepBurst(burst, dt, q);
+    ring.scale.setScalar(1 + 7 * (1 - (1 - q) ** 3) * (m.big ? 1.3 : 0.8));
+    ring.material.opacity = 0.65 * (1 - q);
+  }
+  if (p >= 1) {
+    b.scale.setScalar(1);
+    dispose(m.fx);
+    a.morph = null;
+  }
 }
 
 /** Moves toward `a.target` with eased acceleration and turning, then animates the body. */
@@ -176,6 +300,33 @@ export function stepPerson(a, dt, t, colliders = []) {
   }
   a.move += ((a.speed > 0.1 ? 1 : 0) - a.move) * (1 - Math.exp(-dt * 8));
   a.phase += dt * (4 + a.speed * 2.2);
-  if (a.kind === 'wisp') animateWisp(a, t);
-  else animateHuman(a);
+
+  if (a.emote) a.emote.t += dt;
+  animateForm(a.form, a, t, dt);
+  if (a.prev) animateForm(a.prev, a, t, dt);
+
+  // emotes every form can do
+  const e = a.emote;
+  if (e) {
+    const p = Math.min(1, e.t / e.dur), b = a.form.body;
+    if (e.k === 'bounce') b.position.y += Math.abs(Math.sin(p * Math.PI * 2)) * (a.kind === 'wisp' ? 0.5 : 0.35) * (1 - p * 0.35);
+    if (e.k === 'spin') b.rotation.y += ss(0, 1, p) * Math.PI * 2;
+    if (p >= 1) a.emote = null;
+  }
+  if (a.sparkle) {
+    a.sparkle.t += dt;
+    const q = Math.min(1, a.sparkle.t / WISP.emote.brighten);
+    stepBurst(a.sparkle.fx, dt, q);
+    if (q >= 1) { dispose(a.sparkle.fx); a.sparkle = null; }
+  }
+
+  if (a.morph) stepMorph(a, dt);
+  else if (a.pop !== undefined && a.pop < 1) {
+    a.pop = Math.min(1, a.pop + dt / WISP.pop);
+    a.form.body.scale.setScalar(1 + Math.sin(Math.PI * a.pop) * 0.14 * (1 - a.pop * 0.5));
+  }
+  if (a.morph && a.prev) a.height = a.prev.height;
+  else a.height = a.form.height;
+
+  for (const f of [a.form, a.prev]) if (f?.kind === 'wisp') trailWisp(f, a, t, dt);
 }
