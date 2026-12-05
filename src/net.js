@@ -1,5 +1,5 @@
-// The connection to this block's room: who is here and where they are, and (from day 2)
-// what's built. Two ids: the tab id is this connection (two tabs are two people walking
+// The connection to this block's room: who is here, how they look, where they are, their emotes,
+// and (from day 2) what's built. Two ids: the tab id is this connection (two tabs are two people walking
 // around); the player key is you, kept in the browser, so your plot stays yours.
 import PartySocket from 'partysocket';
 import { BLOCK, NET } from './config.js';
@@ -31,7 +31,12 @@ export function connect(me, handlers) {
   const socket = new PartySocket({ host: location.host, party: 'block', room, id: tabId() });
   let last = { x: NaN, z: NaN, h: NaN }, lastSent = 0;
 
-  const hello = () => socket.send(JSON.stringify({ t: 'hello', key: playerKey(), name: me.name, kind: me.kind, color: me.color, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+  // `me.profile()` is read each time, so a changed name, form or look goes out with the next hello
+  const hello = () => {
+    if (socket.readyState !== 1) return;
+    const { name, kind, color, look } = me.profile();
+    socket.send(JSON.stringify({ t: 'hello', key: playerKey(), name, kind, color, look, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+  };
   socket.addEventListener('open', () => { hello(); handlers.status?.('online'); });
   socket.addEventListener('close', () => handlers.status?.('reconnecting'));
   socket.addEventListener('message', (e) => {
@@ -41,6 +46,7 @@ export function connect(me, handlers) {
     else if (m.t === 'join') handlers.join?.(m.p);
     else if (m.t === 'leave') handlers.leave?.(m.id);
     else if (m.t === 'pose') handlers.pose?.(m);
+    else if (m.t === 'emote') handlers.emote?.(m);
     else handlers.message?.(m); // world, plot, ops, fix: the building tools
   });
 
@@ -59,5 +65,6 @@ export function connect(me, handlers) {
     rehello: hello,
     /** Sends a building message. Offline edits are dropped: the room sends the whole block again on reconnect. */
     send(m) { if (socket.readyState === 1) socket.send(JSON.stringify(m)); },
+    emote(e) { if (socket.readyState === 1) socket.send(JSON.stringify({ t: 'emote', e })); },
   };
 }

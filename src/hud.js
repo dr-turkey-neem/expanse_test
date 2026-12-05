@@ -1,37 +1,25 @@
-// The on-screen bits: who you are, zoom, time of day, who's here.
-import { KINDS, COLORS } from './people/kinds.js';
+// The on-screen bits: joining, zoom, time of day, who's here, coins, emotes.
+import { COLORS } from './people/kinds.js';
 import { TIMES } from './look.js';
+import { loadProfile, saveProfile, cleanProfile } from './profile.js';
 
 const $ = (s) => document.querySelector(s);
-const KEY = 'expanse.me';
 
-/** Asks for a name, a kind and a color (remembered); resolves at once if already known. */
-export function askWhoYouAre(force = false) {
-  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (saved && !force) return Promise.resolve(saved);
-  const pick = { name: saved?.name || '', kind: saved?.kind || 'grownup', color: saved?.color || COLORS[0] };
+/** Asks only for a name and a color; you arrive as a wisp. Resolves at once if you've been here before. */
+export function askWhoYouAre() {
+  const saved = loadProfile();
+  if (saved) return Promise.resolve(saved);
+  const pick = { name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)] };
   const box = $('#who');
   box.hidden = false;
   const name = $('#who-name');
-  name.value = pick.name;
-  const kinds = $('#who-kinds');
-  kinds.innerHTML = '';
-  for (const [k, v] of Object.entries(KINDS)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'kind';
-    b.innerHTML = `<b>${v.label}</b><span>${v.blurb}</span>`;
-    b.setAttribute('aria-pressed', k === pick.kind);
-    b.onclick = () => { pick.kind = k; kinds.querySelectorAll('.kind').forEach((x) => x.setAttribute('aria-pressed', x === b)); };
-    kinds.append(b);
-  }
   const colors = $('#who-colors');
   colors.innerHTML = '';
   for (const c of COLORS) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'swatch';
-    b.style.background = c;
+    b.style.setProperty('--c', c);
     b.setAttribute('aria-label', c);
     b.setAttribute('aria-pressed', c === pick.color);
     b.onclick = () => { pick.color = c; colors.querySelectorAll('.swatch').forEach((x) => x.setAttribute('aria-pressed', x === b)); };
@@ -41,20 +29,23 @@ export function askWhoYouAre(force = false) {
   return new Promise((resolve) => {
     $('#who-form').onsubmit = (e) => {
       e.preventDefault();
-      pick.name = name.value.trim().slice(0, 24) || 'Someone';
-      localStorage.setItem(KEY, JSON.stringify(pick));
+      const me = cleanProfile({ name: name.value, color: pick.color, kind: 'wisp' });
+      saveProfile(me);
       box.hidden = true;
-      resolve({ ...pick });
+      resolve(me);
     };
   });
 }
 
-let zoomCb, timeCb, phoneCb, meCb;
+export const EMOTES = { bounce: 'Bounce', spin: 'Spin', wave: 'Wave', brighten: 'Brighten' };
+
+let zoomCb, timeCb, phoneCb, meCb, emoteCb;
 export const hud = {
   onZoom(f) { zoomCb = f; },
   onTime(f) { timeCb = f; },
   onPhone(f) { phoneCb = f; },
   onChangeMe(f) { meCb = f; },
+  onEmote(f) { emoteCb = f; },
   init({ time, phone }) {
     document.querySelectorAll('[data-zoom]').forEach((b) => (b.onclick = () => zoomCb?.(b.dataset.zoom)));
     const times = $('#times');
@@ -71,8 +62,27 @@ export const hud = {
     ph.setAttribute('aria-pressed', phone);
     ph.onclick = () => { const on = ph.getAttribute('aria-pressed') !== 'true'; ph.setAttribute('aria-pressed', on); phoneCb?.(on); };
     $('#me').onclick = () => meCb?.();
+    $('#coins').onclick = () => meCb?.();
+
+    // emotes: a chip opens four; keys 1–4 on a keyboard
+    const list = $('#emotes');
+    const toggle = $('#emote');
+    Object.entries(EMOTES).forEach(([k, label], i) => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.innerHTML = `${label} <kbd>${i + 1}</kbd>`;
+      b.onclick = () => emoteCb?.(k);
+      list.append(b);
+    });
+    toggle.onclick = () => { const on = list.hidden; list.hidden = !on; toggle.setAttribute('aria-pressed', on); };
+    addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = Object.keys(EMOTES)[+e.key - 1];
+      if (k) emoteCb?.(k);
+    });
     $('#hud').hidden = false;
   },
+  setCoins(n) { $('#coins-n').textContent = n; },
   setCount(n) { $('#count').textContent = n === 1 ? 'Just you here' : `${n} here`; },
   setStatus(s) { $('#status').textContent = s === 'online' ? '' : ' · reconnecting…'; },
   setRoom(r) { $('#room').textContent = r; },

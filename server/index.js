@@ -15,6 +15,13 @@ async function publicId(key) {
   return [...new Uint8Array(d)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 const chunkKey = (layer, ix, iz) => `c:${layer}:${Math.floor(ix / CHUNK)},${Math.floor(iz / CHUNK)}`;
+const EMOTES = new Set(['bounce', 'spin', 'wave', 'brighten']);
+// a wisp's looks ({ glow, trail, eyes, hat }): short words, checked by shape only, so new options need no server change
+const cleanLook = (l) => {
+  const out = {};
+  if (l && typeof l === 'object') for (const [k, v] of Object.entries(l).slice(0, 8)) if (/^[a-z]{1,12}$/.test(k) && /^[a-z0-9-]{1,16}$/.test(v)) out[k] = v;
+  return out;
+};
 
 export class Block extends Server {
   static options = { hibernate: true };
@@ -53,6 +60,10 @@ export class Block extends Server {
       this.broadcast(JSON.stringify({ t: 'pose', id: conn.id, ...p }), [conn.id]);
       return;
     }
+    if (m.t === 'emote' && conn.state && EMOTES.has(m.e)) {
+      this.broadcast(JSON.stringify({ t: 'emote', id: conn.id, e: m.e }), [conn.id]);
+      return;
+    }
     const pid = conn.state?.pid;
     if (!pid) return;
     if (m.t === 'claim') return this.claim(conn, pid, m.plot);
@@ -65,7 +76,8 @@ export class Block extends Server {
     const first = !conn.state?.pid;
     const state = {
       name: clean(m.name, 24) || 'Someone',
-      kind: KINDS.has(m.kind) ? m.kind : 'grownup',
+      kind: KINDS.has(m.kind) ? m.kind : 'wisp',
+      look: cleanLook(m.look),
       color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#2f7d6d',
       x: +m.x || 0, z: +m.z || 0, h: +m.h || 0,
       pid: conn.state?.pid || (await publicId(key)),

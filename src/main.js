@@ -3,10 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CAMERA, MOVE } from './config.js';
 import { buildBlock } from './world/block.js';
 import { createLook, timeFromClock } from './look.js';
-import { makePerson, dressPerson, stepPerson } from './people/kinds.js';
+import { makePerson, dressPerson, stepPerson, removePerson, emote } from './people/kinds.js';
 import { connect } from './net.js';
 import { askWhoYouAre, hud } from './hud.js';
 import { createBuilder } from './build/index.js';
+import { createPanel } from './panel.js';
+import { saveProfile, cleanProfile } from './profile.js';
+import { wallet } from './wallet.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -37,7 +40,7 @@ const previewClock = new THREE.Clock();
 })();
 
 // ---------- you ----------
-const me = await askWhoYouAre();
+const me = await askWhoYouAre(); // { name, color, kind, look }: everyone arrives as a wisp
 const testAs = new URLSearchParams(location.search).get('as'); // ?as=name: this tab is another player, for testing
 if (testAs) me.name = testAs.slice(0, 24);
 previewing = false;
@@ -64,21 +67,22 @@ function addOther(p) {
 }
 function updateOther(p) {
   const a = others.get(p.id);
-  if (!a) return;
-  if (p.name && (p.name !== a.name || p.kind !== a.kind || p.color !== a.color)) {
-    dressPerson(a, p);
+  if (!a || !p.name) return;
+  const kindChanged = p.kind !== a.kind;
+  if (kindChanged || p.name !== a.name || p.color !== a.color || JSON.stringify(p.look || {}) !== JSON.stringify(a.look)) {
+    dressPerson(a, p, kindChanged ? 'switch' : null);
     a.label.textContent = p.name;
   }
 }
 const net = connect(
-  { ...me, pos: () => you.root.position, heading: () => you.heading },
+  { profile: () => me, pos: () => you.root.position, heading: () => you.heading },
   {
     welcome(m) { for (const p of m.players) addOther(p); hud.setCount(others.size + 1); },
     join: addOther,
     leave(id) {
       const a = others.get(id);
       if (!a) return;
-      scene.remove(a.root);
+      removePerson(a);
       a.label.remove();
       others.delete(id);
       hud.setCount(others.size + 1);
@@ -89,11 +93,13 @@ const net = connect(
       a.target = new THREE.Vector3(m.x, 0, m.z);
       a.maxSpeed = Math.max(MOVE.walk, (m.s || 0) * 1.15);
     },
+    emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
     message: (m) => builder?.onMessage(m),
   },
 );
 hud.setRoom(net.room);
+if (import.meta.env.DEV) window.expanse = { you, others, me }; // for poking around in the console while developing
 
 // ---------- camera ----------
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -110,8 +116,39 @@ camera.position.copy(you.root.position).add(new THREE.Vector3(14, 30, 48).setLen
 let zoomGoal = null;
 renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive: true });
 renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
-hud.onZoom((k) => (zoomGoal = CAMERA.zoom[k]));
+hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
+
+// ---------- the "You" panel: the camera comes close and steps aside so you can see yourself ----------
+let zoomBack = null; // the distance to return to when the panel closes
+const shift = { x: 0, y: 0, gx: 0, gy: 0 }; // pixels the view slides so you stay clear of the panel
+let helloTimer;
+const panel = createPanel({
+  me,
+  onChange(patch, how) {
+    Object.assign(me, cleanProfile({ ...me, ...patch }));
+    if (!testAs) saveProfile(me); // a ?as= test player never overwrites your real profile
+    dressPerson(you, me, how);
+    panel.render();
+    clearTimeout(helloTimer);
+    helloTimer = setTimeout(net.rehello, 120); // everyone else sees the change too
+  },
+  onOpen(el) {
+    zoomBack = camera.position.distanceTo(controls.target);
+    zoomGoal = Math.min(zoomBack, CAMERA.panelZoom);
+    const sheet = matchMedia('(max-width: 640px)').matches; // a sheet from below on phones, a side panel otherwise
+    shift.gx = sheet ? 0 : (el.offsetWidth + 16) / 2;
+    shift.gy = sheet ? el.offsetHeight / 2 : 0;
+  },
+  onClose() {
+    if (zoomBack !== null) zoomGoal = zoomBack;
+    zoomBack = null;
+    shift.gx = shift.gy = 0;
+  },
+});
+hud.setCoins(wallet.balance());
+wallet.onChange(() => hud.setCoins(wallet.balance()));
+hud.onEmote((k) => { emote(you, k); net.emote(k); });
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
 const ray = new THREE.Raycaster();
@@ -154,12 +191,7 @@ let ema = 16, statT = 0;
 
 hud.onTime((k) => look.setTime(k));
 hud.onPhone((on) => look.setPhone(on));
-hud.onChangeMe(async () => {
-  const next = await askWhoYouAre(true);
-  Object.assign(me, next);
-  dressPerson(you, next);
-  net.rehello();
-});
+hud.onChangeMe(() => (panel.isOpen ? panel.close() : panel.open()));
 hud.init({ time: look.st.time, phone: look.st.phone });
 
 function frame() {
@@ -167,6 +199,13 @@ function frame() {
   const t = clock.elapsedTime;
 
   stepPerson(you, dt, t, colliders);
+  if (panel.isOpen && !you.target && you.speed < 0.2) {
+    // while you dress up, turn to face the camera like a mirror
+    let dh = Math.atan2(camera.position.x - you.root.position.x, camera.position.z - you.root.position.z) - you.heading;
+    dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    you.heading += dh * (1 - Math.exp(-dt * 4));
+    you.root.rotation.y = you.heading;
+  }
   if (!you.target && you.speed < 0.2) you.maxSpeed = MOVE.walk;
   for (const a of others.values()) stepPerson(a, dt, t, colliders);
   net.tick(performance.now(), you.speed);
@@ -188,6 +227,12 @@ function frame() {
   }
   builder.update(dt, t, dist);
   controls.update();
+  shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));
+  shift.y += (shift.gy - shift.y) * (1 - Math.exp(-dt * 6));
+  if (Math.abs(shift.x) + Math.abs(shift.y) > 0.5) {
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    camera.setViewOffset(w, h, shift.x, shift.y, w, h);
+  } else if (camera.view?.enabled) camera.clearViewOffset();
 
   look.followShadow(controls.target, dist);
   look.setBlur(CAMERA.blur * smooth(CAMERA.blurFrom, CAMERA.blurTo, dist));
