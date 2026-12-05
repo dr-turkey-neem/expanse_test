@@ -1,0 +1,945 @@
+// The building tools: claim a plot, press Build, place, draw, paint, pick, undo.
+// Everything you do becomes ops (model.js) that apply here at once, go to the room,
+// and come back to everyone else. The room checks the same rules (rules.js).
+import * as THREE from 'three';
+import { BUILD } from '../config.js';
+import { PIECES, PAINTS, WALL_MATS, TRAY } from './catalog.js';
+import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck } from './model.js';
+import { canEdit, canPlace, canPaint, openingFits, snap } from './rules.js';
+import { roomAt } from './rooms.js';
+import { createView } from './view.js';
+import { drawPiece, DRAW, drawCells } from './draw.js';
+import { createUI } from './ui.js';
+import { tex } from '../world/textures.js';
+import { SPACES, center, spaceAt } from '../world/layout.js';
+
+const STEP = Math.PI / 4;
+const hintFor = {
+  place: 'Tap where it goes, or drag it there',
+  opening: 'Drop it onto a wall',
+  wall: 'Drag along the ground to draw walls',
+  paint: 'Brush across your land',
+  floor: 'Tap inside a room to floor it, or brush',
+  wallpaint: 'Brush across walls',
+  idle: 'Tap something of yours to change it',
+};
+
+export function createBuilder({ scene, camera, controls, renderer, viewport, net, you }) {
+  const world = emptyWorld();
+  const view = createView(scene, world);
+  let pid = null, ready = false, active = false;
+  let tab = 'build', tool = null, rot = 0, selected = null, floorSel = null;
+  let wallMat = 'plaster';
+  const undoStack = [], redoStack = [];
+
+  // ---------- ops: apply here, send, remember for undo ----------
+  function apply(ops, { bounce = false, send = true } = {}) {
+    const inv = [];
+    for (const op of ops) {
+      inv.unshift(...inverseOf(world, op));
+      const before = op.o === 'put' ? world.pieces.get(op.p.id) : op.o === 'del' ? world.pieces.get(op.id) : null;
+      applyOp(world, op);
+      view.changed(op, before);
+      if (bounce && op.o === 'put' && !before) view.bounce(op.p.id);
+    }
+    if (send) net.send({ t: 'ops', ops });
+    return inv;
+  }
+  function commit(ops, opts) {
+    if (!ops.length) return;
+    const inv = apply(ops, opts);
+    record(ops, inv);
+  }
+  function record(ops, inv) {
+    undoStack.push({ ops, inv });
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+    ui.setUndo(true, false);
+  }
+  function undo() {
+    const e = undoStack.pop();
+    if (!e) return;
+    apply(e.inv, { bounce: true });
+    redoStack.push(e);
+    afterHistory();
+  }
+  function redo() {
+    const e = redoStack.pop();
+    if (!e) return;
+    e.inv = apply(e.ops, { bounce: true });
+    undoStack.push(e);
+    afterHistory();
+  }
+  function afterHistory() {
+    if (selected && !world.pieces.get(selected)) select(null);
+    floorSel = null;
+    clearFloorSel();
+    ui.setUndo(undoStack.length > 0, redoStack.length > 0);
+  }
+
+  // ---------- from the room ----------
+  function onMessage(m) {
+    if (m.t === 'world') {
+      const w = unpackWorld(m.world);
+      Object.assign(world.plots, w.plots);
+      world.pieces = w.pieces;
+      world.cells = w.cells;
+      pid = m.you;
+      ready = true;
+      undoStack.length = redoStack.length = 0;
+      select(null);
+      view.rebuildAll();
+      ui.setUndo(false, false);
+      if (active) view.setOverlay(true, pid);
+      refreshMain();
+    } else if (m.t === 'plot') {
+      world.plots[m.id] = m.plot;
+      view.signs();
+      if (active) view.setOverlay(true, pid);
+      refreshMain();
+    } else if (m.t === 'ops' || m.t === 'fix') {
+      for (const op of m.ops) {
+        const before = op.o === 'put' ? world.pieces.get(op.p.id) : op.o === 'del' ? world.pieces.get(op.id) : null;
+        applyOp(world, op);
+        view.changed(op, before);
+        if (m.t === 'ops' && op.o === 'put' && !before) view.bounce(op.p.id);
+      }
+      if (selected && !world.pieces.get(selected)) select(null);
+    }
+  }
+  const myPlot = () => Object.keys(world.plots).find((k) => world.plots[k].owner === pid);
+
+  // ---------- Claim / Build ----------
+  let mainKey = '';
+  function refreshMain() {
+    if (!ready) return ui.setMain(null);
+    const mine = myPlot();
+    let key, label, action, claim = false;
+    if (active) key = 'none';
+    else if (mine) { key = 'build'; label = 'Build'; action = enter; }
+    else {
+      const s = spaceAt(you.root.position.x, you.root.position.z);
+      if (s?.kind === 'plot' && !world.plots[s.id]?.owner) {
+        key = `claim-${s.id}`; label = `Claim plot ${s.n}`; claim = true;
+        action = () => net.send({ t: 'claim', plot: s.id });
+      } else key = 'none';
+    }
+    if (key === mainKey) return;
+    mainKey = key;
+    ui.setMain(label, action, claim);
+  }
+
+  // ---------- entering and leaving build mode ----------
+  const saved = {};
+  let glide = null;
+  function enter() {
+    const mine = myPlot();
+    if (!mine || active) return;
+    active = true;
+    Object.assign(saved, { mouse: { ...controls.mouseButtons }, touches: { ...controls.touches }, pan: controls.enablePan, ssp: controls.screenSpacePanning });
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    controls.enablePan = true;
+    controls.screenSpacePanning = false;
+    const [cx, cz] = center(SPACES.find((s) => s.id === mine));
+    // aim a little toward the plaza so the house and the street both show
+    glide = { target: new THREE.Vector3(cx * 0.92, 0, cz * 0.92), dist: BUILD.camera.distance, polar: BUILD.camera.polar };
+    view.setOverlay(true, pid);
+    ui.setMode(true);
+    setTab(tab);
+    refreshMain();
+  }
+  function leave() {
+    if (!active) return;
+    active = false;
+    disarm();
+    select(null);
+    clearFloorSel();
+    cancelGesture();
+    Object.assign(controls.mouseButtons, saved.mouse);
+    Object.assign(controls.touches, saved.touches);
+    controls.enablePan = saved.pan;
+    controls.screenSpacePanning = saved.ssp;
+    glide = null;
+    view.setOverlay(false);
+    ui.setMode(false);
+    refreshMain();
+  }
+
+  // ---------- the tray ----------
+  const itemKey = (it) => `${it.tool}:${it.type || it.code || it.mat || ''}:${it.layer || ''}`;
+  function itemLabel(it) {
+    if (it.label) return it.label;
+    if (it.type) return PIECES[it.type].label;
+    if (it.code) return PAINTS[it.code].label;
+    if (it.mat) return `${WALL_MATS[it.mat].label} walls`;
+    if (it.tool === 'wall') return 'Wall';
+    return '';
+  }
+  function setTab(id) {
+    tab = id;
+    ui.setTab(id);
+    const list = TRAY[id].map((it) => ({ ...it, key: itemKey(it), label: itemLabel(it), ...thumbOf(it) }));
+    ui.setItems(list);
+    ui.setArmed(tool ? itemKey(tool) : null);
+    if (id === 'catalog') ui.setHint('Your catalog shelf. Choosing what it shows comes on day 4.');
+    else ui.setHint(tool ? hintFor[hintKey(tool)] : hintFor.idle);
+    renderThumbs(list);
+  }
+  const hintKey = (t) => (t.tool === 'place' ? (PIECES[t.type].kind === 'opening' ? 'opening' : 'place') : t.tool === 'paint' && (t.layer === 'f' || PAINTS[t.code]?.layer === 'f') ? 'floor' : t.tool);
+  function arm(it) {
+    if (tool && itemKey(tool) === itemKey(it)) return disarm();
+    select(null);
+    clearFloorSel();
+    tool = it;
+    if (it.tool === 'wallpaint') wallMat = it.mat;
+    ui.setArmed(itemKey(it));
+    ui.setHint(hintFor[hintKey(it)]);
+    ui.setTurn(it.tool === 'place' && PIECES[it.type].kind !== 'opening');
+  }
+  function disarm() {
+    tool = null;
+    hideGhosts();
+    ui.setArmed(null);
+    ui.setHint(hintFor.idle);
+    ui.setTurn(true);
+  }
+
+  // thumbnails: each piece drawn once by a small offscreen renderer
+  const thumbs = new Map();
+  let thumbR = null;
+  function thumbOf(it) {
+    if (it.type || it.tool === 'wall') return { img: thumbs.get(it.type || 'wall') || BLANK };
+    const look = it.code ? PAINTS[it.code].look : it.mat ? (it.mat === 'wood' ? 'wood' : it.mat) : null;
+    if (!look) return { swatch: 'background:repeating-linear-gradient(45deg,#eee 0 6px,#fff 6px 12px)' };
+    if (look === 'water') return { swatch: 'background:linear-gradient(160deg,#7fb8c8,#3f7f95)' };
+    const name = { plaster: 'plaster', brick: 'brick', wood: 'planks', stone: 'stone', grass: 'grass', path: 'cobble', sand: 'sand', planks: 'planks', tiles: 'tiles', stoneFloor: 'flagstone' }[look];
+    return { swatch: `background-image:url(${swatchURL(name)})` };
+  }
+  const swatches = new Map();
+  function swatchURL(name) {
+    if (!swatches.has(name)) {
+      const src = tex(name).image;
+      const c = document.createElement('canvas');
+      c.width = c.height = 96;
+      c.getContext('2d').drawImage(src, 0, 0, 192, 192, 0, 0, 96, 96);
+      swatches.set(name, c.toDataURL());
+    }
+    return swatches.get(name);
+  }
+  function renderThumbs(list) {
+    const todo = list.filter((it) => (it.type || it.tool === 'wall') && !thumbs.has(it.type || 'wall'));
+    if (!todo.length) return;
+    if (!thumbR) {
+      thumbR = { r: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(28, 62 / 52, 0.1, 100) };
+      thumbR.r.setSize(124, 104, false);
+      thumbR.r.outputColorSpace = THREE.SRGBColorSpace;
+      thumbR.r.toneMapping = THREE.ACESFilmicToneMapping;
+      thumbR.scene.add(new THREE.HemisphereLight('#fff6e8', '#8a7a66', 2.2));
+      const sun = new THREE.DirectionalLight('#ffe2bf', 2.4);
+      sun.position.set(3, 6, 4);
+      thumbR.scene.add(sun);
+    }
+    for (const it of todo) {
+      const type = it.type || 'wall';
+      const p = { id: `thumb-${type}`, type, x: 0, z: 0, r: 0, color: PIECES[type].color, len: 2, mat: 'brick' };
+      const g = PIECES[type].kind === 'wall' ? drawPiece(p) : DRAW[type](p);
+      thumbR.scene.add(g);
+      const box = new THREE.Box3().setFromObject(g);
+      const size = box.getSize(new THREE.Vector3()).length();
+      const mid = box.getCenter(new THREE.Vector3());
+      thumbR.cam.position.copy(mid).add(new THREE.Vector3(1, 0.85, 1.4).setLength(size * 1.9));
+      thumbR.cam.lookAt(mid);
+      thumbR.r.render(thumbR.scene, thumbR.cam);
+      const url = thumbR.r.domElement.toDataURL();
+      thumbs.set(type, url);
+      ui.setThumb(itemKey(it), url);
+      thumbR.scene.remove(g);
+      g.traverse((o) => o.geometry?.dispose());
+    }
+  }
+
+  // ---------- pointer → world ----------
+  const ray = new THREE.Raycaster();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function aim(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    return ray;
+  }
+  function ground(e) {
+    const p = new THREE.Vector3();
+    return aim(e).ray.intersectPlane(plane, p) ? p : null;
+  }
+
+  // ---------- previews (see-through ghosts) ----------
+  const ghostRoot = new THREE.Group();
+  scene.add(ghostRoot);
+  const ghosts = []; // pool: { g, key }
+  function ghostAt(i, key, make) {
+    let gh = ghosts[i];
+    if (!gh || gh.key !== key) {
+      if (gh) { ghostRoot.remove(gh.g); gh.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+      const g = make();
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = o.material.clone();
+        o.material.transparent = true;
+        o.material.depthWrite = false;
+        o.castShadow = false;
+      });
+      ghostRoot.add(g);
+      gh = ghosts[i] = { g, key };
+    }
+    gh.g.visible = true;
+    return gh.g;
+  }
+  function ghostLook(g, ok) {
+    const o = ok ? BUILD.previewOpacity : BUILD.blockedOpacity;
+    g.traverse((m) => { if (m.isMesh) m.material.opacity = o; });
+  }
+  function hideGhosts(from = 0) { for (let i = from; i < ghosts.length; i++) if (ghosts[i]) ghosts[i].g.visible = false; }
+
+  // ---------- candidates: where a piece would go ----------
+  const newId = () => `${(pid || 'x').slice(0, 4)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  function stackHeight(type, x, z, skip) {
+    if (!PIECES[type].small) return 0;
+    let y = 0;
+    for (const p of world.pieces.values()) {
+      const d = PIECES[p.type];
+      if (!d.surface || p.id === skip) continue;
+      const [ux, uz] = axis(p.r);
+      const lx = (x - p.x) * ux + (z - p.z) * uz, lz = (x - p.x) * -uz + (z - p.z) * ux;
+      if (Math.abs(lx) <= d.size[0] / 2 && Math.abs(lz) <= d.size[1] / 2) y = Math.max(y, (p.y || 0) + d.surface);
+    }
+    return y;
+  }
+  function objectCandidate(type, hit, free, base = {}) {
+    const x = free ? hit.x : snap(hit.x), z = free ? hit.z : snap(hit.z);
+    const p = { color: PIECES[type].color, ...base, id: base.id || newId(), type, owner: pid, x, z, r: base.r ?? rot };
+    const y = stackHeight(type, x, z, p.id);
+    if (y) p.y = y; else delete p.y;
+    return p;
+  }
+  /** The nearest wall you can cut into, and where along it. */
+  function openingCandidate(type, hit, base = {}) {
+    let best = null;
+    for (const w of world.pieces.values()) {
+      if (PIECES[w.type].kind !== 'wall' || !canEdit(world, pid, w)) continue;
+      const [ax, az, bx, bz] = wallEnds(w);
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const u = Math.max(0, Math.min(1, ((hit.x - ax) * dx + (hit.z - az) * dz) / L2));
+      const d = Math.hypot(ax + dx * u - hit.x, az + dz * u - hit.z);
+      if (d < BUILD.openingSnap && (!best || d < best.d)) best = { w, d, t: (u - 0.5) * w.len };
+    }
+    if (!best) return null;
+    const half = PIECES[type].size[0] / 2, lim = best.w.len / 2 - half - 0.04;
+    if (lim < 0) return null;
+    let t = Math.max(-lim, Math.min(lim, snap(best.t, BUILD.grid / 2)));
+    const p = { color: PIECES[type].color, ...base, id: base.id || newId(), type, owner: pid, wall: best.w.id, t, x: 0, z: 0, r: 0 };
+    if (!openingFits(world, best.w, p)) {
+      // slide to the nearest free spot on the same wall
+      let found = null;
+      for (let k = 1; k < 40 && !found; k++) for (const s of [1, -1]) {
+        const tt = t + s * k * (BUILD.grid / 2);
+        if (Math.abs(tt) > lim) continue;
+        if (openingFits(world, best.w, { ...p, t: tt })) { found = tt; break; }
+      }
+      if (found === null) return { p, ok: false };
+      p.t = found;
+    }
+    return { p, ok: true };
+  }
+  function showPieceGhost(p, ok) {
+    const def = PIECES[p.type];
+    const g = ghostAt(0, `${p.type}|${p.color}|${p.len || ''}|${p.mat || ''}`, () => {
+      const holder = new THREE.Group();
+      holder.add(def.kind === 'opening' ? DRAW[p.type](p) : drawPiece(p));
+      return holder;
+    });
+    if (def.kind === 'opening') {
+      const pose = openingPose(world, p);
+      if (!pose) { g.visible = false; return; }
+      g.position.set(pose.x, 0, pose.z);
+      g.rotation.y = pose.r;
+    } else {
+      g.position.set(p.x, (p.y || 0) + 0.04, p.z);
+      g.rotation.y = p.r;
+    }
+    ghostLook(g, ok);
+    hideGhosts(1);
+  }
+
+  // ---------- gestures ----------
+  let gesture = null;
+  const pointers = new Set();
+  function previewPlace(e) {
+    const hit = ground(e);
+    if (!hit || !tool || tool.tool !== 'place') return null;
+    const def = PIECES[tool.type];
+    if (def.kind === 'opening') {
+      const c = openingCandidate(tool.type, hit);
+      if (!c) { ghostAt(0, `none`, () => new THREE.Group()); hideGhosts(); return null; }
+      showPieceGhost(c.p, c.ok);
+      return c.ok ? c.p : null;
+    }
+    const p = objectCandidate(tool.type, hit, e.altKey);
+    const ok = canPlace(world, pid, p);
+    showPieceGhost(p, ok);
+    return ok ? p : null;
+  }
+
+  // walls: drawn like a pen; a turn starts a new wall at the corner
+  function wallFromRun(a, d, n) {
+    const step = d % 2 ? BUILD.grid * Math.SQRT2 : BUILD.grid;
+    const r = d * STEP, [ux, uz] = axis(r), len = n * step;
+    return { id: newId(), type: 'wall', owner: pid, x: a[0] + (ux * len) / 2, z: a[1] + (uz * len) / 2, r, len, mat: wallMat, color: PIECES.wall.color };
+  }
+  function runTo(a, p) {
+    const dx = p.x - a[0], dz = p.z - a[1];
+    const d = ((Math.round(Math.atan2(-dz, dx) / STEP) % 8) + 8) % 8;
+    const [ux, uz] = axis(d * STEP);
+    const step = d % 2 ? BUILD.grid * Math.SQRT2 : BUILD.grid;
+    const n = Math.max(0, Math.round((dx * ux + dz * uz) / step));
+    return { d, n };
+  }
+  function endOf(a, d, n) {
+    const step = d % 2 ? BUILD.grid * Math.SQRT2 : BUILD.grid, [ux, uz] = axis(d * STEP);
+    return [snap(a[0] + ux * n * step, BUILD.grid / 2), snap(a[1] + uz * n * step, BUILD.grid / 2)];
+  }
+  function updateWallGesture(hit) {
+    const g = gesture;
+    let run = runTo(g.a, hit);
+    if (g.cur.n > 0 && run.d !== g.cur.d) {
+      // turned: if we're clearly off the current line, close it and start a new wall at its end
+      const [ux, uz] = axis(g.cur.d * STEP);
+      const off = Math.abs((hit.x - g.a[0]) * -uz + (hit.z - g.a[1]) * ux);
+      if (off > 0.7) {
+        g.done.push({ a: g.a, ...g.cur });
+        g.a = endOf(g.a, g.cur.d, g.cur.n);
+        run = runTo(g.a, hit);
+      } else {
+        const step = g.cur.d % 2 ? BUILD.grid * Math.SQRT2 : BUILD.grid;
+        run = { d: g.cur.d, n: Math.max(0, Math.round(((hit.x - g.a[0]) * ux + (hit.z - g.a[1]) * uz) / step)) };
+      }
+    }
+    g.cur = run;
+    drawWallGhosts();
+  }
+  function wallsOfGesture() {
+    const g = gesture;
+    return [...g.done, { a: g.a, ...g.cur }].filter((s) => s.n > 0).map((s) => wallFromRun(s.a, s.d, s.n));
+  }
+  function drawWallGhosts() {
+    const walls = wallsOfGesture();
+    walls.forEach((w, i) => {
+      const gh = ghostAt(i, `wall|${w.len.toFixed(3)}|${w.mat}`, () => { const h = new THREE.Group(); h.add(drawPiece(w)); return h; });
+      gh.position.set(w.x, 0.02, w.z);
+      gh.rotation.y = w.r;
+      ghostLook(gh, canPlace(world, pid, w));
+    });
+    // the pen tip
+    const tip = ghostAt(walls.length, 'tip', () => {
+      const h = new THREE.Group();
+      h.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, BUILD.wall.height, 12), new THREE.MeshBasicMaterial({ color: '#fff8ea' })));
+      h.children[0].position.y = BUILD.wall.height / 2;
+      return h;
+    });
+    const e = endOf(gesture.a, gesture.cur.d, gesture.cur.n);
+    tip.position.set(e[0], 0, e[1]);
+    ghostLook(tip, true);
+    hideGhosts(walls.length + 1);
+  }
+  const sameWall = (a, b) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01 && Math.abs(a.len - b.len) < 0.01 && Math.abs(Math.sin(a.r - b.r)) < 0.01;
+
+  // paint: brush cells as you drag; one stroke is one undo
+  function brush(hit, last) {
+    const g = gesture;
+    const layer = g.layer, code = g.code;
+    const m = world.cells[layer];
+    const pts = [];
+    if (last) {
+      const n = Math.ceil(Math.hypot(hit.x - last.x, hit.z - last.z) / 0.25);
+      for (let i = 1; i <= n; i++) pts.push([last.x + ((hit.x - last.x) * i) / n, last.z + ((hit.z - last.z) * i) / n]);
+    } else pts.push([hit.x, hit.z]);
+    const changes = [];
+    const R = BUILD.brush;
+    for (const [x, z] of pts) {
+      for (let ix = cellOf(x - R); ix <= cellOf(x + R); ix++)
+        for (let iz = cellOf(z - R); iz <= cellOf(z + R); iz++) {
+          if (Math.hypot(cellMid(ix) - x, cellMid(iz) - z) > R) continue;
+          const k = ck(ix, iz);
+          if ((m.get(k) || '') === code || !canPaint(world, pid, ix, iz)) continue;
+          if (!g.old.has(k)) g.old.set(k, m.get(k) || '');
+          changes.push([ix, iz, code]);
+          g.cells.set(k, [ix, iz, code]);
+        }
+    }
+    if (changes.length) {
+      const op = { o: 'cells', layer, cells: changes };
+      applyOp(world, op);
+      view.changed(op);
+    }
+  }
+  function finishPaint() {
+    const g = gesture;
+    let cells = [...g.cells.values()];
+    // a tap with a floor inside a closed room floors the whole room
+    if (g.layer === 'f' && !g.moved) {
+      const [ix, iz] = [cellOf(g.start.x), cellOf(g.start.z)];
+      const room = roomAt(world, ix, iz);
+      if (room) {
+        const m = world.cells.f;
+        const extra = [];
+        for (const k of room) {
+          const [a, b] = k.split(',').map(Number);
+          if ((m.get(k) || '') === g.code || !canPaint(world, pid, a, b)) continue;
+          if (!g.old.has(k)) g.old.set(k, m.get(k) || '');
+          extra.push([a, b, g.code]);
+          g.cells.set(k, [a, b, g.code]);
+        }
+        if (extra.length) { const op = { o: 'cells', layer: 'f', cells: extra }; applyOp(world, op); view.changed(op); }
+        cells = [...g.cells.values()];
+      }
+    }
+    if (!cells.length) return;
+    const op = { o: 'cells', layer: g.layer, cells };
+    net.send({ t: 'ops', ops: [op] });
+    record([op], [{ o: 'cells', layer: g.layer, cells: cells.map(([a, b]) => [a, b, g.old.get(ck(a, b))]) }]);
+  }
+
+  function wallUnder(e) {
+    const h = view.pick(aim(e));
+    const p = h && world.pieces.get(h.id);
+    if (!p) return null;
+    const w = PIECES[p.type].kind === 'opening' ? world.pieces.get(p.wall) : p;
+    return w && PIECES[w.type].kind === 'wall' && canEdit(world, pid, w) ? w : null;
+  }
+
+  function onDown(e) {
+    if (!active || !ready) return;
+    pointers.add(e.pointerId);
+    if (pointers.size > 1) { cancelGesture(); return; } // two fingers: the camera's
+    if (e.button === 2 || e.button === 1) return;
+    const hit = ground(e);
+    if (!hit) return;
+    const take = () => { e.stopPropagation(); e.preventDefault(); };
+    if (tool) {
+      take();
+      if (tool.tool === 'place') { gesture = { kind: 'place' }; previewPlace(e); }
+      else if (tool.tool === 'wall') {
+        const a = [snap(hit.x), snap(hit.z)];
+        gesture = { kind: 'wall', a, cur: { d: 0, n: 0 }, done: [] };
+        drawWallGhosts();
+      } else if (tool.tool === 'paint') {
+        const layer = tool.layer || PAINTS[tool.code].layer;
+        gesture = { kind: 'paint', layer, code: tool.code, cells: new Map(), old: new Map(), start: hit, last: hit, moved: false, sx: e.clientX, sy: e.clientY };
+        brush(hit);
+      } else if (tool.tool === 'wallpaint') {
+        gesture = { kind: 'wallpaint', ops: [], inv: [], seen: new Set() };
+        paintWall(e);
+      }
+      return;
+    }
+    // nothing armed: grab the rotate ring, or a piece of yours, else the camera pans
+    if (selected && ringHit(e)) { take(); gesture = { kind: 'rotate', id: selected, orig: world.pieces.get(selected) }; return; }
+    const h = view.pick(aim(e));
+    const p = h && world.pieces.get(h.id);
+    if (p && canEdit(world, pid, p)) {
+      take();
+      clearFloorSel();
+      select(p.id);
+      gesture = { kind: 'move', id: p.id, orig: p, start: hit, sx: e.clientX, sy: e.clientY, moved: false };
+      return;
+    }
+    gesture = { kind: 'tap', sx: e.clientX, sy: e.clientY, t: performance.now() };
+  }
+
+  function onMove(e) {
+    if (!active) return;
+    if (!gesture) {
+      if (tool?.tool === 'place' && e.pointerType === 'mouse' && e.target === renderer.domElement) { lastHover = e; previewPlace(e); }
+      else if (!tool && e.pointerType === 'mouse' && e.target === renderer.domElement) hover(e);
+      return;
+    }
+    const hit = ground(e);
+    if (!hit) return;
+    const g = gesture;
+    if (g.kind === 'place') previewPlace(e);
+    else if (g.kind === 'wall') updateWallGesture(hit);
+    else if (g.kind === 'paint') {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 6) g.moved = true;
+      brush(hit, g.last);
+      g.last = hit;
+    } else if (g.kind === 'wallpaint') paintWall(e);
+    else if (g.kind === 'move') moveDrag(e, hit);
+    else if (g.kind === 'rotate') rotateDrag(hit, e.altKey);
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    const g = gesture;
+    if (!g) return;
+    gesture = null;
+    if (g.kind === 'place') {
+      const p = previewPlace(e);
+      if (p) { commit([{ o: 'put', p }], { bounce: true }); }
+      if (e.pointerType !== 'mouse') hideGhosts();
+      else previewPlace(e);
+    } else if (g.kind === 'wall') {
+      gesture = g;
+      const walls = wallsOfGesture().filter((w) => canPlace(world, pid, w) && ![...world.pieces.values()].some((o) => o.type === 'wall' && sameWall(o, w)));
+      gesture = null;
+      hideGhosts();
+      commit(walls.map((p) => ({ o: 'put', p })), { bounce: true });
+    } else if (g.kind === 'paint') { gesture = g; finishPaint(); gesture = null; }
+    else if (g.kind === 'wallpaint') { if (g.ops.length) { net.send({ t: 'ops', ops: g.ops }); record(g.ops, g.inv.reverse()); } }
+    else if (g.kind === 'move') finishMove(g);
+    else if (g.kind === 'rotate') finishRotate(g);
+    else if (g.kind === 'tap') {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 8 && performance.now() - g.t < 500) tapEmpty(e);
+    }
+  }
+  function cancelGesture() {
+    const g = gesture;
+    gesture = null;
+    if (!g) return;
+    if (g.kind === 'move' || g.kind === 'rotate') { const op = { o: 'put', p: g.orig }; applyOp(world, op); view.changed(op); }
+    if (g.kind === 'paint') {
+      const back = [...g.old].map(([k, v]) => { const [a, b] = k.split(',').map(Number); return [a, b, v]; });
+      const op = { o: 'cells', layer: g.layer, cells: back };
+      applyOp(world, op);
+      view.changed(op);
+    }
+    if (g.kind === 'wallpaint') for (const op of g.inv) { applyOp(world, op); view.changed(op); }
+    hideGhosts();
+  }
+
+  function paintWall(e) {
+    const w = wallUnder(e);
+    const g = gesture;
+    if (!w || g.seen.has(w.id) || w.mat === tool.mat) return;
+    g.seen.add(w.id);
+    const op = { o: 'put', p: { ...w, mat: tool.mat } };
+    g.inv.push(...inverseOf(world, op));
+    g.ops.push(op);
+    applyOp(world, op);
+    view.changed(op);
+  }
+
+  // ---------- picking, moving, turning what you placed ----------
+  function select(id) {
+    selected = id;
+    view.lift(id);
+    if (!id) { ui.hideRow(); ring.visible = false; return; }
+    showRow();
+  }
+  function showRow() {
+    const p = world.pieces.get(selected);
+    if (!p) return;
+    const def = PIECES[p.type];
+    const parts = [];
+    parts.push(BUILD.colors.map((c) => ({ color: c, on: (p.color || def.color) === c, act: () => change({ color: c }) })));
+    if (def.kind === 'wall') parts.push(Object.entries(WALL_MATS).map(([k, v]) => ({ label: v.label, on: p.mat === k, act: () => change({ mat: k }) })));
+    const actions = [];
+    if (def.kind !== 'opening') actions.push({ label: '⟲', act: () => turnSelected(-1) }, { label: '⟳', act: () => turnSelected(1) });
+    actions.push({ label: 'Copy', act: copySelected }, { label: 'Remove', danger: true, act: removeSelected });
+    parts.push(actions);
+    ui.showRow(parts);
+  }
+  function change(fields) {
+    const p = world.pieces.get(selected);
+    if (!p) return;
+    commit([{ o: 'put', p: { ...p, ...fields } }]);
+    showRow();
+  }
+  function turnSelected(dir) {
+    const p = world.pieces.get(selected);
+    if (!p || PIECES[p.type].kind === 'opening') return;
+    const next = { ...p, r: snapAngle(p.r - dir * STEP) };
+    const y = stackHeight(p.type, p.x, p.z, p.id);
+    if (y) next.y = y;
+    if (canPlace(world, pid, next)) commit([{ o: 'put', p: next }]);
+  }
+  const snapAngle = (r) => Math.round(r / STEP) * STEP;
+  function removeSelected() {
+    const p = world.pieces.get(selected);
+    if (!p) return;
+    const ops = PIECES[p.type].kind === 'wall' ? openingsOf(world, p.id).map((o) => ({ o: 'del', id: o.id })) : [];
+    ops.push({ o: 'del', id: p.id });
+    select(null);
+    commit(ops);
+  }
+  function copySelected() {
+    const p = world.pieces.get(selected);
+    if (!p) return;
+    const def = PIECES[p.type];
+    let copy = null;
+    if (def.kind === 'opening') {
+      const w = world.pieces.get(p.wall);
+      for (let k = 1; k < 40 && !copy; k++) for (const s of [1, -1]) {
+        const c = { ...p, id: newId(), owner: pid, t: p.t + s * k * (BUILD.grid / 2) };
+        if (openingFits(world, w, c)) { copy = c; break; }
+      }
+    } else {
+      const [ux, uz] = axis(p.r);
+      const w = def.kind === 'wall' ? 1 : Math.max(def.size[0], BUILD.grid * 2), d = def.kind === 'wall' ? 1 : Math.max(def.size[1], BUILD.grid * 2);
+      const tries = def.kind === 'wall' ? [[0, 1], [0, -1], [0, 2], [0, -2]] : [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [0, 2]];
+      for (const [a, b] of tries) {
+        const dx = ux * a * w - uz * b * d, dz = uz * a * w + ux * b * d;
+        const c = { ...p, id: newId(), owner: pid, x: snap(p.x + dx), z: snap(p.z + dz) };
+        const y = stackHeight(c.type, c.x, c.z, c.id);
+        if (y) c.y = y; else delete c.y;
+        if (canPlace(world, pid, c)) { copy = c; break; }
+      }
+    }
+    if (!copy) return;
+    const ops = [{ o: 'put', p: copy }];
+    if (def.kind === 'wall') for (const o of openingsOf(world, p.id)) ops.push({ o: 'put', p: { ...o, id: newId(), owner: pid, wall: copy.id } });
+    commit(ops, { bounce: true });
+    select(copy.id);
+  }
+
+  function moveDrag(e, hit) {
+    const g = gesture;
+    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 6) return;
+    g.moved = true;
+    const o = g.orig, def = PIECES[o.type];
+    let next;
+    if (def.kind === 'opening') {
+      const c = openingCandidate(o.type, hit, o);
+      if (!c?.ok) return;
+      next = c.p;
+    } else if (def.kind === 'wall') {
+      const [ax, az] = wallEnds(o);
+      const nx = e.altKey ? ax + hit.x - g.start.x : snap(ax + hit.x - g.start.x), nz = e.altKey ? az + hit.z - g.start.z : snap(az + hit.z - g.start.z);
+      next = { ...o, x: o.x + nx - ax, z: o.z + nz - az };
+    } else {
+      next = objectCandidate(o.type, { x: o.x + hit.x - g.start.x, z: o.z + hit.z - g.start.z }, e.altKey, o);
+    }
+    if (!canPlace(world, pid, next)) return; // it simply won't go there
+    const op = { o: 'put', p: next };
+    const before = world.pieces.get(o.id);
+    applyOp(world, op);
+    view.changed(op, before);
+  }
+  function finishMove(g) {
+    const now = world.pieces.get(g.id);
+    if (!g.moved || !now) return;
+    if (now.x === g.orig.x && now.z === g.orig.z && now.t === g.orig.t && now.wall === g.orig.wall) return;
+    net.send({ t: 'ops', ops: [{ o: 'put', p: now }] });
+    record([{ o: 'put', p: now }], [{ o: 'put', p: g.orig }]);
+    view.bounce(g.id);
+  }
+
+  // the rotate ring
+  const ring = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#fff8ea', transparent: true, opacity: 0.85, depthWrite: false });
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 64), ringMat);
+  ringMesh.rotation.x = -Math.PI / 2;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshBasicMaterial({ color: '#245e50' }));
+  const knobHit = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  knob.add(knobHit);
+  ring.add(ringMesh, knob);
+  ring.visible = false;
+  ring.renderOrder = 3;
+  scene.add(ring);
+  const hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: '#fff8ea', transparent: true, opacity: 0.5, depthWrite: false }));
+  hoverRing.rotation.x = -Math.PI / 2;
+  hoverRing.visible = false;
+  scene.add(hoverRing);
+  const radiusOf = (p) => {
+    const d = PIECES[p.type];
+    if (d.kind === 'wall') return p.len / 2 + 0.35;
+    return (Math.hypot(d.size[0], d.size[1]) * (p.s || 1)) / 2 + 0.35;
+  };
+  function ringHit(e) {
+    if (!ring.visible) return false;
+    return aim(e).intersectObject(knobHit, false).length > 0;
+  }
+  function rotateDrag(hit, free) {
+    const g = gesture, o = g.orig;
+    const a = Math.atan2(-(hit.z - o.z), hit.x - o.x); // the knob sits on the piece's +x side
+    const r = free ? a : snapAngle(a);
+    const next = { ...world.pieces.get(o.id), r };
+    if (!canPlace(world, pid, next)) return;
+    const op = { o: 'put', p: next };
+    applyOp(world, op);
+    view.changed(op);
+  }
+  function finishRotate(g) {
+    const now = world.pieces.get(g.id);
+    if (!now || now.r === g.orig.r) return;
+    net.send({ t: 'ops', ops: [{ o: 'put', p: now }] });
+    record([{ o: 'put', p: now }], [{ o: 'put', p: g.orig }]);
+  }
+  function hover(e) {
+    const h = view.pick(aim(e));
+    const p = h && world.pieces.get(h.id);
+    if (p && canEdit(world, pid, p) && p.id !== selected && PIECES[p.type].kind !== 'opening') {
+      hoverRing.visible = true;
+      hoverRing.position.set(p.x, 0.07 + (p.y || 0), p.z);
+      hoverRing.scale.setScalar(radiusOf(p));
+      renderer.domElement.style.cursor = 'grab';
+    } else {
+      hoverRing.visible = false;
+      renderer.domElement.style.cursor = '';
+    }
+  }
+
+  // floors: tap one to pick the whole floor and swap its material
+  let floorMesh = null;
+  function clearFloorSel() {
+    if (floorMesh) { scene.remove(floorMesh); floorMesh.geometry.dispose(); floorMesh = null; }
+    if (floorSel) { floorSel = null; ui.hideRow(); }
+  }
+  function tapEmpty(e) {
+    select(null);
+    clearFloorSel();
+    const pt = view.pickFloor(aim(e));
+    if (!pt) return;
+    const ix = cellOf(pt.x), iz = cellOf(pt.z);
+    if (!canPaint(world, pid, ix, iz)) return;
+    const m = world.cells.f, code = m.get(ck(ix, iz));
+    if (!code) return;
+    const cells = new Set([ck(ix, iz)]), q = [[ix, iz]];
+    for (let i = 0; i < q.length && cells.size < 20000; i++) {
+      const [x, z] = q[i];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = ck(x + dx, z + dz);
+        if (cells.has(k) || m.get(k) !== code || !canPaint(world, pid, x + dx, z + dz)) continue;
+        cells.add(k);
+        q.push([x + dx, z + dz]);
+      }
+    }
+    floorSel = { cells, code, at: pt };
+    const list = [...cells].map((k) => k.split(',').map(Number));
+    floorMesh = drawCells(list, 'planks', 'g', () => true);
+    floorMesh.material = new THREE.MeshBasicMaterial({ color: '#fff3d0', transparent: true, opacity: 0.35, depthWrite: false });
+    floorMesh.position.y = BUILD.floorTop - 0.03;
+    floorMesh.renderOrder = 3;
+    scene.add(floorMesh);
+    const setFloor = (c) => {
+      const op = { o: 'cells', layer: 'f', cells: list.map(([a, b]) => [a, b, c]) };
+      commit([op]);
+      clearFloorSel();
+    };
+    ui.showRow([
+      Object.keys(PAINTS).filter((k) => PAINTS[k].layer === 'f').map((k) => ({ label: PAINTS[k].label, on: k === code, act: () => setFloor(k) })),
+      [{ label: 'Remove', danger: true, act: () => setFloor('') }],
+    ]);
+  }
+
+  // ---------- keys ----------
+  addEventListener('keydown', (e) => {
+    if (e.target.closest?.('input,textarea')) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z' && active) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && e.key.toLowerCase() === 'y' && active) { e.preventDefault(); redo(); return; }
+    if (!active) { if (e.key === 'b' && myPlot()) enter(); return; }
+    if (e.key === 'Escape') { if (gesture) cancelGesture(); else if (tool) disarm(); else if (selected || floorSel) { select(null); clearFloorSel(); } else leave(); }
+    else if (e.key === 'r' || e.key === 'e') turn(1);
+    else if (e.key === 'q') turn(-1);
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeSelected();
+  });
+  function turn(dir) {
+    if (selected) return turnSelected(dir);
+    rot = snapAngle(rot - dir * STEP);
+    if (lastHover && tool?.tool === 'place') previewPlace(lastHover);
+  }
+  let lastHover = null;
+
+  // ---------- wiring ----------
+  const ui = createUI({
+    undo, redo, done: leave, turn: () => turn(1),
+    tab: setTab,
+    itemDown(it, e) {
+      // a tap arms the item; dragging it up out of the tray carries it into the world
+      const sx = e.clientX, sy = e.clientY, trayTop = ui.tray.getBoundingClientRect().top;
+      let dragging = false;
+      const move = (ev) => {
+        if (!dragging && ev.clientY < trayTop - 4 && Math.abs(ev.clientY - sy) > 12) {
+          dragging = true;
+          if (!tool || itemKey(tool) !== itemKey(it)) arm(it);
+          if (it.tool === 'place') gesture = { kind: 'place' };
+        }
+        if (dragging && gesture?.kind === 'place') previewPlace(ev);
+      };
+      const up = (ev) => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        removeEventListener('pointercancel', cancel);
+        if (dragging) { if (gesture?.kind === 'place') onUp(ev); }
+        else if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 10) arm(it);
+      };
+      const cancel = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        removeEventListener('pointercancel', cancel);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', cancel);
+    },
+  });
+  ui.setUndo(false, false);
+  viewport.addEventListener('pointerdown', onDown, { capture: true });
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', onUp);
+  addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); cancelGesture(); });
+  renderer.domElement.addEventListener('contextmenu', (e) => active && e.preventDefault());
+
+  // for testing until coins exist: expanse.openTier(1)
+  window.expanse = Object.assign(window.expanse || {}, { openTier: (n) => myPlot() && net.send({ t: 'tier', plot: myPlot(), n }) });
+
+  // ---------- every frame ----------
+  const tmp = new THREE.Vector3(), sph = new THREE.Spherical();
+  function update(dt, t, dist) {
+    if (!active) refreshMain();
+    // the build camera glides in, then is yours to pan, turn and zoom
+    if (glide) {
+      const k = 1 - Math.exp(-dt * BUILD.camera.glide);
+      const offset = tmp.subVectors(camera.position, controls.target);
+      sph.setFromVector3(offset);
+      controls.target.lerp(glide.target, k);
+      sph.radius += (glide.dist - sph.radius) * k;
+      sph.phi += (glide.polar - sph.phi) * k;
+      camera.position.copy(controls.target).add(tmp.setFromSpherical(sph));
+      if (controls.target.distanceTo(glide.target) < 0.05 && Math.abs(sph.radius - glide.dist) < 0.05) glide = null;
+    }
+    if (active) {
+      const lim = 110;
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -lim, lim);
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -lim, lim);
+      controls.target.y = 0;
+    }
+    view.update(dt, t, camera, controls.target, dist, active);
+    // ring and the row follow the picked piece
+    const p = selected && world.pieces.get(selected);
+    if (p) {
+      const def = PIECES[p.type];
+      const o = view.objectOf(p.id);
+      let x = p.x, z = p.z, y = p.y || 0;
+      if (def.kind === 'opening') { const pose = openingPose(world, p); if (pose) { x = pose.x; z = pose.z; } y = 0; }
+      ring.visible = def.kind !== 'opening';
+      ring.position.set(x, 0.08 + y + (o?.lift || 0), z);
+      const rad = radiusOf(p);
+      ringMesh.scale.setScalar(rad);
+      const [ux, uz] = axis(p.r);
+      knob.position.set(ux * rad, 0, uz * rad);
+      tmp.set(x, y + Math.min(def.height, 2.4) + 0.5, z).project(camera);
+      if (tmp.z < 1) ui.placeRow(((tmp.x + 1) / 2) * viewport.clientWidth, ((1 - tmp.y) / 2) * viewport.clientHeight - 12);
+    } else if (floorSel) {
+      tmp.set(floorSel.at.x, 0.6, floorSel.at.z).project(camera);
+      ui.placeRow(((tmp.x + 1) / 2) * viewport.clientWidth, ((1 - tmp.y) / 2) * viewport.clientHeight - 12);
+    }
+    if (!active || tool || selected) hoverRing.visible = false;
+  }
+
+  return {
+    onMessage,
+    update,
+    get active() { return active; },
+    get world() { return world; },
+  };
+}

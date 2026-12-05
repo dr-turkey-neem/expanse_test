@@ -155,6 +155,35 @@ const painters = {
     g.ellipse(n / 2, n / 2, n * 0.15, n * 0.1, 0, 0, Math.PI * 2);
     g.fill();
   },
+  sand(g, n) {
+    const r = rng(21);
+    g.fillStyle = hsl(40, 45, 72);
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, r, 7000, (r) => hsl(35 + r() * 12, 30 + r() * 20, 60 + r() * 22));
+  },
+  tiles(g, n) {
+    const r = rng(22);
+    g.fillStyle = hsl(35, 15, 70);
+    g.fillRect(0, 0, n, n);
+    const k = 4, s = n / k;
+    for (let y = 0; y < k; y++)
+      for (let x = 0; x < k; x++) {
+        g.fillStyle = (x + y) % 2 ? hsl(38, 30, 88 + r() * 4) : hsl(16, 40, 55 + r() * 6);
+        g.fillRect(x * s + 2, y * s + 2, s - 4, s - 4);
+      }
+  },
+  flagstone(g, n) {
+    const r = rng(23);
+    g.fillStyle = hsl(30, 8, 40);
+    g.fillRect(0, 0, n, n);
+    const k = 3, s = n / k;
+    for (let y = 0; y < k; y++)
+      for (let x = 0; x < k; x++) {
+        g.fillStyle = hsl(32 + r() * 10, 8 + r() * 8, 58 + r() * 12);
+        g.fillRect(x * s + 3 + (y % 2) * s * 0.3 - s * 0.15, y * s + 3, s - 6, s - 6);
+      }
+    speckle(g, n, r, 2500, (r) => `rgba(60,50,40,${0.05 + r() * 0.1})`);
+  },
   awning(g, n) {
     for (let i = 0; i < 8; i++) {
       g.fillStyle = i % 2 ? '#f3ead8' : '#2f7d6d';
