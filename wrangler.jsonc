@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "expanse-test",
+  "main": "./server/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "not_found_handling": "none" },
+  "durable_objects": {
+    "bindings": [{ "name": "Block", "class_name": "Block" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Block"] }]
+}

@@ -1,0 +1,213 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CAMERA, MOVE } from './config.js';
+import { buildBlock } from './world/block.js';
+import { createLook, timeFromClock } from './look.js';
+import { makePerson, dressPerson, stepPerson } from './people/kinds.js';
+import { connect } from './net.js';
+import { askWhoYouAre, hud } from './hud.js';
+
+const viewport = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+viewport.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.5, 1500);
+
+const look = createLook(renderer, scene, camera, viewport);
+look.st.phone = matchMedia('(pointer: coarse)').matches;
+look.st.time = timeFromClock();
+look.build();
+new ResizeObserver(() => look.resize()).observe(viewport);
+
+const { fountain, colliders } = buildBlock(scene);
+
+// ---------- while you choose who you are, the camera drifts around the block ----------
+let previewing = true;
+const previewClock = new THREE.Clock();
+(function preview() {
+  if (!previewing) return;
+  const t = previewClock.getElapsedTime() * 0.05 + 0.6;
+  camera.position.set(Math.sin(t) * 120, 70, Math.cos(t) * 120);
+  camera.lookAt(0, 0, 0);
+  look.followShadow(new THREE.Vector3(), 130);
+  look.setBlur(CAMERA.blur);
+  look.render(0.016);
+  requestAnimationFrame(preview);
+})();
+
+// ---------- you ----------
+const me = await askWhoYouAre();
+previewing = false;
+const start = new THREE.Vector3((Math.random() - 0.5) * 6, 0, 8 + Math.random() * 3); // the south side of the plaza
+const you = makePerson(scene, me, start.x, start.z);
+you.heading = Math.PI;
+you.root.rotation.y = Math.PI;
+
+// ---------- everyone else ----------
+const others = new Map();
+const labels = document.getElementById('labels');
+function addOther(p) {
+  if (others.has(p.id)) return updateOther(p);
+  const a = makePerson(scene, p, p.x, p.z);
+  a.heading = p.h || 0;
+  a.root.rotation.y = a.heading;
+  a.label = document.createElement('div');
+  a.label.className = 'label';
+  a.label.textContent = p.name;
+  labels.append(a.label);
+  others.set(p.id, a);
+  hud.setCount(others.size + 1);
+}
+function updateOther(p) {
+  const a = others.get(p.id);
+  if (!a) return;
+  if (p.name && (p.name !== a.name || p.kind !== a.kind || p.color !== a.color)) {
+    dressPerson(a, p);
+    a.label.textContent = p.name;
+  }
+}
+const net = connect(
+  { ...me, pos: () => you.root.position, heading: () => you.heading },
+  {
+    welcome(m) { for (const p of m.players) addOther(p); hud.setCount(others.size + 1); },
+    join: addOther,
+    leave(id) {
+      const a = others.get(id);
+      if (!a) return;
+      scene.remove(a.root);
+      a.label.remove();
+      others.delete(id);
+      hud.setCount(others.size + 1);
+    },
+    pose(m) {
+      const a = others.get(m.id);
+      if (!a) return;
+      a.target = new THREE.Vector3(m.x, 0, m.z);
+      a.maxSpeed = Math.max(MOVE.walk, (m.s || 0) * 1.15);
+    },
+    status: hud.setStatus,
+  },
+);
+hud.setRoom(net.room);
+
+// ---------- camera ----------
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.minDistance = CAMERA.minDistance;
+controls.maxDistance = CAMERA.maxDistance;
+controls.minPolarAngle = CAMERA.minPolar;
+controls.maxPolarAngle = CAMERA.maxPolar;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+controls.target.copy(you.root.position);
+camera.position.copy(you.root.position).add(new THREE.Vector3(14, 30, 48).setLength(CAMERA.zoom.plot));
+let zoomGoal = null;
+renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive: true });
+renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
+hud.onZoom((k) => (zoomGoal = CAMERA.zoom[k]));
+
+// ---------- tap or click to walk; double-tap or a far tap to jog ----------
+const ray = new THREE.Raycaster();
+const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.42, 40), new THREE.MeshBasicMaterial({ color: '#fff8ea', transparent: true, opacity: 0, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2;
+marker.position.y = 0.06;
+scene.add(marker);
+let markerT = 1, down = null, lastTap = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const quick = performance.now() - down.t < 450;
+  down = null;
+  if (moved > 8 || !quick) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(floor, hit)) return;
+  const lim = 240;
+  hit.set(THREE.MathUtils.clamp(hit.x, -lim, lim), 0, THREE.MathUtils.clamp(hit.z, -lim, lim));
+  const now = performance.now();
+  const far = hit.distanceTo(you.root.position) > MOVE.jogIfFartherThan;
+  const jog = far || now - lastTap < MOVE.doubleTapMs;
+  lastTap = now;
+  you.target = hit;
+  you.maxSpeed = jog ? MOVE.jog : MOVE.walk;
+  marker.position.set(hit.x, 0.06, hit.z);
+  marker.material.color.set(jog ? '#ffd79a' : '#fff8ea');
+  markerT = 0;
+});
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+const tmp = new THREE.Vector3();
+const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+const v = new THREE.Vector3();
+let ema = 16, statT = 0;
+
+hud.onTime((k) => look.setTime(k));
+hud.onPhone((on) => look.setPhone(on));
+hud.onChangeMe(async () => {
+  const next = await askWhoYouAre(true);
+  Object.assign(me, next);
+  dressPerson(you, next);
+  net.rehello();
+});
+hud.init({ time: look.st.time, phone: look.st.phone });
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  stepPerson(you, dt, t, colliders);
+  if (!you.target && you.speed < 0.2) you.maxSpeed = MOVE.walk;
+  for (const a of others.values()) stepPerson(a, dt, t, colliders);
+  net.tick(performance.now(), you.speed);
+
+  // camera: glide between zoom levels; follow you
+  const offset = tmp.subVectors(camera.position, controls.target);
+  let dist = offset.length();
+  if (zoomGoal !== null) {
+    const nd = dist + (zoomGoal - dist) * (1 - Math.exp(-dt * CAMERA.zoomEase));
+    if (Math.abs(nd - zoomGoal) < 0.05) zoomGoal = null;
+    camera.position.copy(controls.target).add(offset.setLength(nd));
+    dist = nd;
+  }
+  const want = v.copy(you.root.position).setY(you.height * 0.5);
+  const delta = want.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * CAMERA.follow));
+  controls.target.add(delta);
+  camera.position.add(delta);
+  controls.update();
+
+  look.followShadow(controls.target, dist);
+  look.setBlur(CAMERA.blur * smooth(CAMERA.blurFrom, CAMERA.blurTo, dist));
+
+  // small life
+  for (const r of fountain.ripples) {
+    const ph = (t * 0.45 + r.userData.phase) % 1;
+    r.scale.setScalar(0.8 + ph * 1.2);
+    r.material.opacity = 0.35 * (1 - ph);
+  }
+  fountain.spout.scale.y = 1 + Math.sin(t * 9) * 0.06;
+  markerT = Math.min(1, markerT + dt * 1.6);
+  marker.scale.setScalar(0.6 + markerT * 1.2);
+  marker.material.opacity = 0.9 * (1 - markerT);
+
+  // name tags over everyone else
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  for (const a of others.values()) {
+    tmp.copy(a.root.position).setY(a.height + 0.45).project(camera);
+    const vis = tmp.z < 1 && dist < 110;
+    a.label.style.display = vis ? '' : 'none';
+    if (vis) a.label.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * h}px) translate(-50%, -100%)`;
+  }
+
+  look.render(dt);
+
+  ema += (dt * 1000 - ema) * 0.05;
+  statT += dt;
+  if (statT > 0.5) { statT = 0; hud.setStats(`${ema.toFixed(1)} ms`); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
