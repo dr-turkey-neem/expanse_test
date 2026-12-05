@@ -9,6 +9,7 @@ const CSS = `
 #bx [hidden]{display:none!important}
 .bx-main{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 52px);pointer-events:auto;
   background:#245e50;color:#fff!important;border:0;border-radius:24px;padding:11px 26px;font-weight:700!important;font-size:16px!important;box-shadow:0 4px 16px #0003;letter-spacing:.01em}
+@media (max-width:640px){.bx-main{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}} /* the bottom bar wraps to two rows on phones */
 .bx-main.claim{background:#e0a43c;color:#2b1d05!important}
 .bx-main:active{transform:translateX(-50%) scale(.96)}
 .bx-top{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}
