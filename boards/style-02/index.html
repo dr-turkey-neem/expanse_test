@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Expanse test · Style board 02</title>
+<style>
+:root{color-scheme:light;--paper:#f4f1e8;--ink:#243b37;--muted:#59645d;--line:#d5d8ca;--green:#245e50;--white:#fffef9;--rust:#a25b2d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 430px;height:100dvh}
+#viewport{position:relative;min-width:0;min-height:0;background:#d8cdb8;overflow:hidden}
+#viewport canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+.overlay{position:absolute;left:12px;right:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.overlay.top{top:12px}.overlay.bottom{bottom:12px}
+.overlay>*{pointer-events:auto}
+.gap{flex:1;pointer-events:none}
+.chip{background:#fffef9e8;border:1px solid #0000001a;border-radius:20px;padding:6px 12px;font-size:13px;color:var(--ink);backdrop-filter:blur(8px)}
+button.chip{cursor:pointer;font:inherit;font-size:13px;font-weight:600}
+button.chip[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+#stats{font-variant-numeric:tabular-nums;color:var(--muted)}
+aside{overflow:auto;border-left:1px solid var(--line);padding:26px 24px 40px}
+.eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:11px;font-weight:750;color:var(--muted)}
+h1{font:500 32px/1.1 Georgia,serif;letter-spacing:-.02em;margin:10px 0 12px}
+.lede{color:var(--muted);margin:0 0 8px}
+.lede b{color:var(--ink)}
+.q{border-top:1px solid var(--line);padding:22px 0 8px;margin-top:18px}
+.q h2{font:500 22px/1.2 Georgia,serif;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}
+.q h2 .n{font:italic 18px Georgia,serif;color:#788578}
+.q>p{color:var(--muted);margin:0 0 12px;font-size:14px}
+.card{display:block;background:var(--white);border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin:0 0 10px;cursor:pointer;position:relative}
+.card:hover{border-color:#a9b5a6}
+.card.showing{box-shadow:inset 4px 0 0 var(--rust)}
+.card:has(input:checked){outline:3px solid var(--green);outline-offset:1px}
+.card .top{display:flex;gap:9px;align-items:baseline;font-weight:700}
+.card input{accent-color:var(--green);transform:scale(1.15)}
+.card .tag{margin-left:auto;font-size:11px;font-weight:600;color:var(--rust);opacity:0}
+.card.showing .tag{opacity:1}
+.card .say{font:italic 15px/1.35 Georgia,serif;color:var(--ink);margin:6px 0 0}
+.card p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.card p b{color:var(--ink);font-weight:600}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.card dt{font-weight:650;color:var(--ink)}
+.card dd{margin:0}
+.meter{display:inline-flex;gap:2px;vertical-align:middle;margin-right:5px}
+.meter i{width:7px;height:7px;border-radius:2px;background:#d5d8ca}
+.meter i.on{background:var(--rust)}
+.note{width:100%;border:1px solid #c2cbbf;border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;background:var(--white);margin-top:2px}
+.picks{background:#e7ebdf;border:1px solid #ccd6c5;border-radius:12px;padding:18px;margin-top:22px}
+.picks h2{font:500 22px Georgia,serif;margin:0 0 6px}
+.picks p{margin:0 0 10px;color:var(--muted);font-size:14px}
+textarea{width:100%;min-height:150px;padding:10px;border:1px solid #a5b4a3;border-radius:6px;background:var(--white);color:var(--ink);font:13px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.primary{background:var(--green);color:#fff;border:0;padding:10px 18px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer;margin-top:10px}
+#copied{font-size:13px;margin-left:10px;color:var(--muted)}
+.foot{font-size:12px;color:var(--muted);margin-top:24px}
+@media (max-width:860px){
+  body{display:block;height:auto}
+  #viewport{position:sticky;top:0;height:56dvh;z-index:2}
+  aside{border:0;padding:20px 16px 40px}
+  h1{font-size:26px}
+  .chip{padding:5px 9px;font-size:12px}
+  button.chip{font-size:12px}
+  #stats{display:none}
+}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div class="overlay top">
+    <button class="chip" data-view="house">House</button>
+    <button class="chip" data-view="plaza">Plaza</button>
+    <button class="chip" data-view="block">Block</button>
+    <span class="gap"></span>
+    <button class="chip" data-time="morning">Morning</button>
+    <button class="chip" data-time="evening">Evening</button>
+  </div>
+  <div class="overlay bottom">
+    <button class="chip" data-dir="A">A</button>
+    <button class="chip" data-dir="B">B</button>
+    <button class="chip" data-dir="C">C</button>
+    <button class="chip" data-dir="D">D</button>
+    <span class="gap"></span>
+    <span class="chip" id="stats">…</span>
+    <button class="chip" id="phone" aria-pressed="false">Phone quality</button>
+  </div>
+</div>
+
+<aside>
+  <div class="eyebrow">Expanse test / Style board 02 / 5 Dec 2026</div>
+  <h1>A look that's ours.</h1>
+  <p class="lede">Day 1's look read as generic. Here are four art directions on one small scene: a corner of the plaza and plot 1 with a house, a garden and a pond, at the game's real scale. Four wisps drift around in all of them.</p>
+  <p class="lede">Click a card to see it, tick it to pick it. Nothing is picked for you. Try each close up (<b>House</b>, <b>Plaza</b>) and at <b>Block</b> zoom, in the <b>morning</b> and the <b>evening</b>. Drag to turn, scroll or pinch to zoom, click the ground to go there.</p>
+  <p class="lede">Shapes are placeholders made in code. Judge <b>shape language, materials, lines, color and light</b>, not the models.</p>
+
+  <section class="q" data-q="dir">
+    <h2><span class="n">01</span> The direction</h2>
+    <p>The big one: what the world is made of. Each keeps look C's warmth in its own way. The <b>A–D</b> buttons under the scene flip between them.</p>
+    <label class="card" data-v="A"><span class="top"><input type="radio" name="dir" value="A"> A · Gouache<span class="tag">showing</span></span>
+      <p class="say">A painting you can walk into.</p>
+      <p>Thick matte paint: brush marks on every surface, light that falls in soft bands, and shadows that turn violet instead of grey. Look C's warmth carried by paint rather than sunlight. Wisps are dabs of light painted into the scene.</p>
+      <dl>
+        <dt>Ours</dt><dd>Nobody's block looks like a painting you can build in. Evenings look like an illustration.</dd>
+        <dt>Risks</dt><dd>The paint filter smears small things at Block zoom; brush textures must be good or it reads as a photo filter.</dd>
+        <dt>Phone</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i></i></span>The paint filter is desktop only; phones keep the brush textures and banded light, which carry most of it.</dd>
+        <dt>From day 1</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i></i></span>Same shapes; new materials (banded shading, brush textures) and one filter.</dd>
+      </dl></label>
+    <label class="card" data-v="B"><span class="top"><input type="radio" name="dir" value="B"> B · Spirit garden<span class="tag">showing</span></span>
+      <p class="say">A dream where the light comes from the wisps.</p>
+      <p>Pastel days in soft mist; at night the garden lights up: glowing fruit, flowers and mushrooms, floating motes, and the wisps brightest of all. Round, puffy shapes.</p>
+      <dl>
+        <dt>Ours</dt><dd>The world is built around the wisps. Evenings are the reason to come back.</dd>
+        <dt>Risks</dt><dd>Feels like a fantasy game; pastels drift from look C's warmth; mist hides your build at Block zoom; if everything glows, nothing does.</dd>
+        <dt>Phone</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i></i></span>Glows are cheap sprites; mist layers cost a little; bloom is desktop only.</dd>
+        <dt>From day 1</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i></i></span>New palette, plant shapes, mist and motes; simpler materials than today.</dd>
+      </dl></label>
+    <label class="card" data-v="C"><span class="top"><input type="radio" name="dir" value="C"> C · Felt and clay<span class="tag">showing</span></span>
+      <p class="say">A handmade diorama on a table.</p>
+      <p>Everything looks touchable: felt grass with fibers, stitched hedges and roofs, pressed-clay walls, dowel trees, button flowers. Soft studio light and deep corner shading. Wisps become glowing wool balls with bead eyes.</p>
+      <dl>
+        <dt>Ours</dt><dd>Building feels like crafting, which fits "make it yours".</dd>
+        <dt>Risks</dt><dd>The texture disappears at Block zoom; every piece of furniture must be designed as a craft object; can read young.</dd>
+        <dt>Phone</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i></span>The heaviest: textured relief on everything, and corner shading, a big part of the look, is desktop only.</dd>
+        <dt>From day 1</dt><dd><span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i></span>New materials and soft-edged shapes for every piece, including the building kit.</dd>
+      </dl></label>
+    <label class="card" data-v="D"><span class="top"><input type="radio" name="dir" value="D"> D · Storybook ink<span class="tag">showing</span></span>
+      <p class="say">A picture book, drawn in ink.</p>
+      <p>Flat color in two tones, ink lines around everything, slightly wonky hand-drawn shapes, paper grain over the screen. Light reads as flat rings; wisps are drawn little comets with a highlight.</p>
+      <dl>
+        <dt>Ours</dt><dd>Crisp, graphic and readable at every zoom; screenshots look like illustrations.</dd>
+        <dt>Risks</dt><dd>Lines get busy at Block zoom; flat shading shows less depth; can look like other "toon" games without a strong palette.</dd>
+        <dt>Phone</dt><dd><span class="meter"><i class="on"></i><i></i><i></i></span>The cheapest: flat shading, no corner shading needed; lines double the triangles.</dd>
+        <dt>From day 1</dt><dd><span class="meter"><i class="on"></i><i></i><i></i></span>Same shapes; flat materials; lines and wobble are added automatically.</dd>
+      </dl></label>
+    <input class="note" data-note="dir" placeholder="Your notes on the direction (optional)">
+  </section>
+
+  <section class="q" data-q="light">
+    <h2><span class="n">02</span> The wisps' light</h2>
+    <p>How much a wisp changes the world around it. Strongest in the evening. Works in every direction.</p>
+    <label class="card" data-v="glow"><span class="top"><input type="radio" name="light" value="glow"> A glow around them<span class="tag">showing</span></span>
+      <p>As on day 1: each wisp glows, the world stays as it is.</p></label>
+    <label class="card" data-v="falls"><span class="top"><input type="radio" name="light" value="falls"> Their light falls on things<span class="tag">showing</span></span>
+      <p>Each wisp lights the ground, walls and plants near it, softly by day and clearly at night. You find a friend by their light.</p></label>
+    <label class="card" data-v="answers"><span class="top"><input type="radio" name="light" value="answers"> The world answers<span class="tag">showing</span></span>
+      <p>As above, and grass, flowers and hedges brighten as a wisp passes, then fade slowly behind it: a path of light shows where someone went.</p>
+      <p><b>Risk:</b> busy with many players in one place.</p></label>
+    <input class="note" data-note="light" placeholder="Your notes on the wisps' light (optional)">
+  </section>
+
+  <section class="q" data-q="evening">
+    <h2><span class="n">03</span> The evening</h2>
+    <p>Morning stays soft and warm in every direction. The evening can go two ways.</p>
+    <label class="card" data-v="dusk"><span class="top"><input type="radio" name="evening" value="dusk"> Golden dusk<span class="tag">showing</span></span>
+      <p>The sun has just set: a warm sky, lamps and windows on. Closest to look C.</p></label>
+    <label class="card" data-v="blue"><span class="top"><input type="radio" name="evening" value="blue"> Blue hour<span class="tag">showing</span></span>
+      <p>The sky has gone blue-violet; lamps, windows and wisps carry all the warmth. More contrast for the wisps' light.</p>
+      <p><b>Risk:</b> darker while you build; needs the lamps to do their job.</p></label>
+    <input class="note" data-note="evening" placeholder="Your notes on the evening (optional)">
+  </section>
+
+  <div class="picks" id="picks">
+    <h2>Your picks</h2>
+    <p>Add anything else, then copy and paste it back to me.</p>
+    <input class="note" data-note="general" placeholder="Anything else: what felt right, what didn't">
+    <textarea id="summary" readonly></textarea>
+    <button class="primary" id="copy">Copy my choices</button><span id="copied"></span>
+  </div>
+  <p class="foot"><b>Phone quality</b> shows what a phone would draw: lower resolution, no paint filter, no corner shading, no bloom, smaller shadows. The number under the scene is the time per frame (16.7 ms = 60 fps). Style board 01 stays at <a href="../style-01/">boards/style-01</a>.</p>
+</aside>
+
+<script type="module" src="./board.js"></script>
+</body>
+</html>
