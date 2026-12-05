@@ -2,7 +2,7 @@
 
 A one-week prototype of the smallest piece of a shared world: **claim a plot, make it yours, grow it, and meet your neighbors.** Built for phone and desktop browsers, shared as a link.
 
-Status: draft 2, 5 Dec 2026. Style board 01 picks folded in (see [decisions](decisions.md)).
+Status: draft 3, 5 Dec 2026. Style board 01 picks folded in (see [decisions](decisions.md)).
 
 ---
 
@@ -71,6 +71,18 @@ Within a kind, variety comes from combining a few parts (hair, top, bottom, acce
 | Furniture | ~20 pieces: seating, tables, beds, lamps, plants, rugs, shelves | place, rotate, stack, recolor |
 | Personal catalog | a shelf, poster wall or arcade cabinet | you choose which experiences it shows; visitors open them from there |
 
+**Building should feel effortless.** The rules for every tool:
+
+- **One button in, one button out.** *Build* opens a tray along the bottom with a few big tabs: Land, Build, Furnish, Nature, Catalog. No nested menus.
+- **Direct.** Drag a piece from the tray onto the world, or tap it and tap where it goes. It appears under your finger as a see-through preview and drops in with a bounce.
+- **Walls draw like a pen.** Drag along the grid to draw a wall; doors and windows dragged onto a wall snap into it and cut their opening.
+- **Tap to edit.** Tap anything you own: it lifts slightly and shows a rotate ring plus a small row of choices (colors, material, copy, remove). Nothing more.
+- **Paint by brushing.** Pick grass, path, water or a wall material and brush across the ground or walls.
+- **Snaps you don't think about.** Pieces snap to a 0.5 m grid and 45° turns; long-press or hold Alt to place freely.
+- **You can see where you can build.** In build mode your land glows softly and other people's land dims. You never get an error message, only a piece that won't drop there.
+- **Undo and redo are always on screen.** No "are you sure?" dialogs anywhere.
+- **The camera helps.** Entering build mode glides to a closer, steeper view of your plot.
+
 **Wall cutaway:** when you zoom in, roofs lift off and the walls facing the camera drop low, so you can always see inside (as in The Sims). Already working on the style board.
 
 ---
@@ -81,7 +93,7 @@ The plaza and the shared edges aren't only for games. They hold **places with on
 
 | Place | What you do | Where |
 |---|---|---|
-| **Fortune teller** | draw three tarot cards and get a short reading; others can watch | plaza |
+| **Fortune teller** (first to build) | draw three tarot cards and get a short reading; others can watch | plaza |
 | **Newsstand** | read the block's own paper: who moved in, who built what, who opened new land. Real headlines can come later | plaza |
 | **Little library / reading corner** | sit, read a short piece, leave a note or a recommendation for the next reader | a piece neighbors can place on their shared edge |
 | **The shop** | posters of other experiences (a mock storefront); walk up to one to see what it is | plaza |
@@ -145,7 +157,7 @@ Assets for the prototype: shapes and materials made in code, plus free (CC0) mat
 | 2 | Claim a plot; place, rotate and remove furniture; it's still there after a reload |
 | 3 | Walls, doors, windows, floors, ground paint, materials; the cutaway works |
 | 4 | The three kinds and their customization; the personal catalog shelf; shared-edge rules |
-| 5 | Plaza: the shop and the first place (fortune teller, newsstand or game); coins; tier 1–3 expansion |
+| 5 | Plaza: the shop and the fortune teller; coins; tier 1–3 expansion |
 | 6–7 | Times of day, sounds, feel tuning, the reading corner, a friends-and-family test |
 
 If time runs short, cut from the bottom: the reading corner, then the second plaza place, then the third kind, then sounds. Never cut multiplayer or saving: without them we're not testing the idea.
@@ -168,5 +180,4 @@ If time runs short, cut from the bottom: the reading corner, then the second pla
 
 ## Open decisions
 
-1. **The first plaza place to build:** fortune teller, newsstand, or a minigame? (The others follow if there's time.)
-2. **Cloudflare account:** create a free one when we reach day 1's multiplayer.
+None right now.

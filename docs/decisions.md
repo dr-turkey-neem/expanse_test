@@ -10,3 +10,4 @@ Dated log. Add a line whenever the spec changes.
   - **Miniature blur:** a little less than "light"; never off.
   - **Scale:** much larger, with room for landscapes and building. Cells go from 12 m to 32 m.
   - **Shared areas:** not only games. Places with one thing to do: fortune teller (tarot), newsstand (the block's own news), little library / reading corner.
+- **2026-12-05** · The fortune teller is the first plaza place. Building tools must be seamless and intuitive (rules in the spec, "Making it yours"). Cloudflare account created.
