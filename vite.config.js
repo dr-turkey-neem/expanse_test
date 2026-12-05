@@ -15,6 +15,7 @@ export default defineConfig({
           input: {
             main: here('./index.html'),
             style01: here('./boards/style-01/index.html'),
+            style02: here('./boards/style-02/index.html'),
           },
         },
       },
