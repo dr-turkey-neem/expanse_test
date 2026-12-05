@@ -2,19 +2,19 @@
 
 A one-week prototype of the smallest piece of a shared world: **claim a plot, make it yours, grow it, and meet your neighbors.** Built for phone and desktop browsers, shared as a link.
 
-Status: draft 3, 5 Dec 2026. Style board 01 picks folded in (see [decisions](decisions.md)).
+Status: draft 4, 5 Dec 2026. Style board 01 picks folded in (see [decisions](decisions.md)).
 
 ---
 
 ## The first 10 minutes
 
-1. **Open a link from a friend.** You land on the block, next to their plot, and see it from above like a model village. No sign-up: you type a name and pick what you are.
+1. **Open a link from a friend.** You land on the block, next to their plot, and see it from above like a model village. No sign-up: you type a name and pick a color, and you arrive as a wisp.
 2. **Claim the free plot.** It's yours now, marked with your name. Your friend is right next door.
-3. **Choose what you are.** A grown-up, a toy-sized person, or a floating wisp. Then hair, clothes and colors.
+3. **Make your wisp yours.** Everyone starts as a wisp, a small floating glow. Pick its color, glow, trail and eyes. Later you can spend coins to grow a body.
 4. **Build.** Draw a few walls, drop in a door and windows, paint the floor, place a sofa and a lamp. Everything snaps, bounces into place, and can be undone.
 5. **Put up your shelf.** A catalog shelf in your home shows the experiences you picked. Your friend walks in and sees what you like.
 6. **Meet in the middle.** Walk to the plaza: a fountain, benches, a fortune teller, a newsstand with the block's news, and the shop with posters of other experiences.
-7. **Grow.** Hanging out and having visitors earns coins. At 10 coins you open the first strip of land behind your plot.
+7. **Grow.** Hanging out and having visitors earns coins. Spend them on land (10 coins opens the first strip behind your plot) or on a body.
 
 What you should feel: *this place is mine, my friends are right here, and I want to come back and add to it.*
 
@@ -50,16 +50,16 @@ A block is a 3 × 3 grid of **32 m** cells: four plots in the corners, four shar
 
 ## Making it yours
 
-**What you are:** people aren't only humans. Each **kind** has its own body and its own way of moving, plus parts and colors to customize:
+**What you are: you start as a wisp and grow a body if you want one.** Your form grows the way your land does: by spending coins.
 
-| Kind | Moves by | In the prototype |
+| Form | Moves by | How you get it |
 |---|---|---|
-| Grown-up (Sims proportions, slim or broad) | walking | yes |
-| Toy (big head, short body) | waddling | yes |
-| Wisp (a floating glow with a face) | drifting, no legs | yes: the cheapest kind to build |
+| **Wisp** (a floating glow with a face) | drifting | everyone starts here; color, glow, trail and eyes are yours to choose |
+| Toy (big head, short body) | waddling | unlock with coins |
+| Grown-up (Sims proportions, slim or broad) | walking | unlock with coins |
 | Ghost, lizard person, … | their own walk | later; the system is ready for them |
 
-Within a kind, variety comes from combining a few parts (hair, top, bottom, accessories) with free colors, not from many models.
+A body is a choice, never a requirement: a wisp is a full citizen. Once unlocked, you can switch between your forms any time. Within a body, variety comes from a few parts (hair, top, bottom, accessories) with free colors, not from many models.
 
 **Plot building kit:**
 
@@ -111,7 +111,7 @@ Prototype rules, kept deliberately simple. All numbers live in one tuning file.
 - **Hanging out:** time spent near other players earns a trickle.
 - **Plaza places:** a finished game round or a tarot reading pays a little.
 
-No votes or entry fees in this prototype: an entry fee taxes the very thing we want (visiting), and votes are easy to farm among friends. For testing there's a dev button that gives coins.
+Coins are spent on **land** (the three tiers) and **bodies**. No votes or entry fees in this prototype: an entry fee taxes the very thing we want (visiting), and votes are easy to farm among friends. For testing there's a dev button that gives coins.
 
 ---
 
@@ -128,6 +128,8 @@ Interactions need to be sweet. The details that make it so, each tunable in one 
 ---
 
 ## Look
+
+**Not settled.** Day 1 used style board look C (soft-realistic, golden warmth); in the game it reads as too generic. Style round 2 explores more distinctive art directions, starting from what already works: the wisps. Until then the rules below stand.
 
 Soft-realistic, between The Sims and SimCity, with the **warmth and rich color of style board look C (golden hour)**.
 
@@ -156,7 +158,7 @@ Assets for the prototype: shapes and materials made in code, plus free (CC0) mat
 | 1 | The block exists; you walk in it on phone and desktop; two browsers see each other move |
 | 2 | Claim a plot; place, rotate and remove furniture; it's still there after a reload |
 | 3 | Walls, doors, windows, floors, ground paint, materials; the cutaway works |
-| 4 | The three kinds and their customization; the personal catalog shelf; shared-edge rules |
+| 4 | Wisp customization and body unlocks; the personal catalog shelf; shared-edge rules |
 | 5 | Plaza: the shop and the fortune teller; coins; tier 1–3 expansion |
 | 6–7 | Times of day, sounds, feel tuning, the reading corner, a friends-and-family test |
 

@@ -11,3 +11,6 @@ Dated log. Add a line whenever the spec changes.
   - **Scale:** much larger, with room for landscapes and building. Cells go from 12 m to 32 m.
   - **Shared areas:** not only games. Places with one thing to do: fortune teller (tarot), newsstand (the block's own news), little library / reading corner.
 - **2026-12-05** · The fortune teller is the first plaza place. Building tools must be seamless and intuitive (rules in the spec, "Making it yours"). Cloudflare account created.
+- **2026-12-05** · Everyone starts as a wisp (Jose loves how they look and move) and can grow a body over time by spending coins, as with land. Coins buy land and bodies.
+- **2026-12-05** · Style isn't settled: day 1's look reads as too generic. Style round 2 explores distinctive art directions on a new board.
+- **2026-12-05** · Work runs in parallel build sessions (building; wisp and bodies; style round 2), each on its own branch with a PR; the first thread coordinates, merges need Jose's OK. The fortune teller follows in the next wave. Sessions go easy on the laptop: one dev server each, on its own port, stopped when done.
