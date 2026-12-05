@@ -2,18 +2,18 @@
 
 A one-week prototype of the smallest piece of a shared world: **claim a plot, make it yours, grow it, and meet your neighbors.** Built for phone and desktop browsers, shared as a link.
 
-Status: draft 1, 4 Dec 2026. The look waits on [style board 01](../boards/style-01/).
+Status: draft 2, 5 Dec 2026. Style board 01 picks folded in (see [decisions](decisions.md)).
 
 ---
 
 ## The first 10 minutes
 
-1. **Open a link from a friend.** You land on the block, next to their plot, and see it from above like a model village. No sign-up: you type a name and pick a body.
+1. **Open a link from a friend.** You land on the block, next to their plot, and see it from above like a model village. No sign-up: you type a name and pick what you are.
 2. **Claim the free plot.** It's yours now, marked with your name. Your friend is right next door.
-3. **Dress yourself.** Pick one of 2–3 body shapes, then hair, clothes and colors.
+3. **Choose what you are.** A grown-up, a toy-sized person, or a floating wisp. Then hair, clothes and colors.
 4. **Build.** Draw a few walls, drop in a door and windows, paint the floor, place a sofa and a lamp. Everything snaps, bounces into place, and can be undone.
 5. **Put up your shelf.** A catalog shelf in your home shows the experiences you picked. Your friend walks in and sees what you like.
-6. **Meet in the middle.** Walk to the plaza: a fountain, benches, a small game you can play together, and the shop with posters of other experiences.
+6. **Meet in the middle.** Walk to the plaza: a fountain, benches, a fortune teller, a newsstand with the block's news, and the shop with posters of other experiences.
 7. **Grow.** Hanging out and having visitors earns coins. At 10 coins you open the first strip of land behind your plot.
 
 What you should feel: *this place is mine, my friends are right here, and I want to come back and add to it.*
@@ -33,7 +33,7 @@ What you should feel: *this place is mine, my friends are right here, and I want
         └──────────┴──────────┴──────────┘
 ```
 
-A block is a 3 × 3 grid of 12 m cells: four plots in the corners, four shared edges between them, the plaza in the middle. One block holds four players.
+A block is a 3 × 3 grid of **32 m** cells: four plots in the corners, four shared edges between them, the plaza in the middle. One block holds four players and is about 100 m across. A plot is room for a house *and* a landscape around it: a garden, a pond, a small wood. For scale, the style board used 12 m cells; a 32 m plot is about seven times the land.
 
 | Space | Who can visit | Who can build |
 |---|---|---|
@@ -44,13 +44,22 @@ A block is a 3 × 3 grid of 12 m cells: four plots in the corners, four shared e
 
 **Rule on shared edges:** each piece belongs to whoever placed it. Only they can move or remove it.
 
-**Expansion:** three tiers, each an L-shaped strip of land on your plot's two outer sides, away from the plaza. Prices for the prototype: **10, 100, 1000 coins**. The plaza and the edges never change size.
+**Expansion:** three tiers, each an L-shaped strip of land on your plot's two outer sides, away from the plaza. Widths: 8, 12 and 16 m, so a fully grown plot is 68 m on its outer sides. Prices for the prototype: **10, 100, 1000 coins**. The plaza and the edges never change size.
 
 ---
 
 ## Making it yours
 
-**Avatar:** 2–3 body shapes on one shared skeleton, plus hair, top, bottom, shoes, and free colors for each. Variety comes from combining a few parts, not from many models.
+**What you are:** people aren't only humans. Each **kind** has its own body and its own way of moving, plus parts and colors to customize:
+
+| Kind | Moves by | In the prototype |
+|---|---|---|
+| Grown-up (Sims proportions, slim or broad) | walking | yes |
+| Toy (big head, short body) | waddling | yes |
+| Wisp (a floating glow with a face) | drifting, no legs | yes: the cheapest kind to build |
+| Ghost, lizard person, … | their own walk | later; the system is ready for them |
+
+Within a kind, variety comes from combining a few parts (hair, top, bottom, accessories) with free colors, not from many models.
 
 **Plot building kit:**
 
@@ -66,11 +75,19 @@ A block is a 3 × 3 grid of 12 m cells: four plots in the corners, four shared e
 
 ---
 
-## The plaza
+## Places to do things
 
-- **A third place:** fountain, benches, trees, lamps. Somewhere to stand around and talk.
-- **One or two minigames** that work with 2–4 people and need no instructions. Candidates: kick a ball around, a fishing spot, simple tag.
-- **The shop:** a building with posters of other experiences (a mock storefront for the prototype). Walking up to a poster shows what it is.
+The plaza and the shared edges aren't only for games. They hold **places with one thing to do**, each small enough to understand at a glance:
+
+| Place | What you do | Where |
+|---|---|---|
+| **Fortune teller** | draw three tarot cards and get a short reading; others can watch | plaza |
+| **Newsstand** | read the block's own paper: who moved in, who built what, who opened new land. Real headlines can come later | plaza |
+| **Little library / reading corner** | sit, read a short piece, leave a note or a recommendation for the next reader | a piece neighbors can place on their shared edge |
+| **The shop** | posters of other experiences (a mock storefront); walk up to one to see what it is | plaza |
+| **A game** | one minigame for 2–4 people that needs no instructions: kick a ball, fish, or tag | plaza |
+
+The plaza stays designed, not built by players, but shared edges can host these places too: the reading corner is the first piece of that kind.
 
 ---
 
@@ -80,7 +97,7 @@ Prototype rules, kept deliberately simple. All numbers live in one tuning file.
 
 - **Visitors:** someone spends time in your plot → you earn coins.
 - **Hanging out:** time spent near other players earns a trickle.
-- **Plaza games:** a finished round pays everyone who played.
+- **Plaza places:** a finished game round or a tarot reading pays a little.
 
 No votes or entry fees in this prototype: an entry fee taxes the very thing we want (visiting), and votes are easy to farm among friends. For testing there's a dev button that gives coins.
 
@@ -91,16 +108,20 @@ No votes or entry fees in this prototype: an entry fee taxes the very thing we w
 Interactions need to be sweet. The details that make it so, each tunable in one place:
 
 - **Placing:** a see-through preview that snaps to the grid, a small bounce and a soft sound on landing, undo for everything.
-- **Moving:** tap or click to walk; the character accelerates and turns smoothly; the camera follows with easing.
+- **Moving:** tap or click to walk, hold or double-tap to jog (the plots are big now); the character accelerates and turns smoothly; the camera follows with easing.
 - **Touch:** one finger taps and drags, two fingers pinch to zoom and twist to turn.
-- **Camera:** two zoom levels with a smooth glide between them. **Close** (The Sims) for editing and visiting; **Far** (SimCity) to see the block and your neighbors.
+- **Camera:** three zoom levels with a smooth glide between them. **Close** (The Sims) for editing; **Plot** to see your whole plot; **Block** (SimCity) to see the block and your neighbors.
 - **Selection:** hover outline, objects lift slightly when picked up.
 
 ---
 
 ## Look
 
-Soft-realistic, between The Sims and SimCity: realistic materials and soft light, slightly stylized people, a light miniature feel when zoomed out. Three directions are on **style board 01**; your picks there set the look.
+Soft-realistic, between The Sims and SimCity, with the **warmth and rich color of style board look C (golden hour)**.
+
+- **Times of day:** two or three, all keeping that warmth: a soft warm morning, the golden afternoon, and an evening with the lamps lit. They follow the player's own clock, so someone visiting after work arrives in the evening. A switch lets us flip between them for testing.
+- **Miniature blur:** a little less than "light" on the board, and only when zoomed out.
+- **Long shadows** are the risk of golden light while editing: the afternoon sun stays a bit higher than on the board, and the close-up view softens shadows.
 
 Assets for the prototype: shapes and materials made in code, plus free (CC0) material and model sets where they fit the chosen look.
 
@@ -123,11 +144,11 @@ Assets for the prototype: shapes and materials made in code, plus free (CC0) mat
 | 1 | The block exists; you walk in it on phone and desktop; two browsers see each other move |
 | 2 | Claim a plot; place, rotate and remove furniture; it's still there after a reload |
 | 3 | Walls, doors, windows, floors, ground paint, materials; the cutaway works |
-| 4 | Avatar customization; the personal catalog shelf; shared-edge rules |
-| 5 | Plaza: the shop and one minigame; coins; tier 1–3 expansion |
-| 6–7 | The chosen look, sounds, feel tuning, a friends-and-family test |
+| 4 | The three kinds and their customization; the personal catalog shelf; shared-edge rules |
+| 5 | Plaza: the shop and the first place (fortune teller, newsstand or game); coins; tier 1–3 expansion |
+| 6–7 | Times of day, sounds, feel tuning, the reading corner, a friends-and-family test |
 
-If time runs short, cut from the bottom: the second minigame, then the tier 3 land, then sounds. Never cut multiplayer or saving: without them we're not testing the idea.
+If time runs short, cut from the bottom: the reading corner, then the second plaza place, then the third kind, then sounds. Never cut multiplayer or saving: without them we're not testing the idea.
 
 **Done means:** you send a link; four people end up in one block; each claims a plot, builds something, opens tier 1 and meets the others in the plaza; it's all still there the next day.
 
@@ -140,11 +161,12 @@ If time runs short, cut from the bottom: the second minigame, then the tier 3 la
 - Votes, entry fees, trading
 - Raising and lowering terrain; multi-storey houses
 - Real catalog content behind the posters and shelves
+- Real-world headlines on the newsstand
+- Ghosts, lizard people and other kinds beyond the first three
 
 ---
 
 ## Open decisions
 
-1. **The look:** your picks on style board 01.
-2. **The first plaza minigame:** ball, fishing or tag?
-3. **Cloudflare account:** create a free one when we reach day 1's multiplayer.
+1. **The first plaza place to build:** fortune teller, newsstand, or a minigame? (The others follow if there's time.)
+2. **Cloudflare account:** create a free one when we reach day 1's multiplayer.
