@@ -4,11 +4,14 @@
 import PartySocket from 'partysocket';
 import { BLOCK, NET } from './config.js';
 
+// crypto.randomUUID needs https; a phone testing over Wi-Fi (http://192.168…) doesn't have it
+const uid = () => crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 function tabId() {
   // one id per browser tab, kept across reloads, so two tabs are two people
   let id = sessionStorage.getItem('expanse.tab');
   if (!id) {
-    id = crypto.randomUUID().slice(0, 12);
+    id = uid().slice(0, 12);
     sessionStorage.setItem('expanse.tab', id);
   }
   return id;
@@ -20,7 +23,7 @@ export function playerKey() {
   if (as) return `as-${as.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24)}-key`;
   let k = localStorage.getItem('expanse.key');
   if (!k) {
-    k = crypto.randomUUID();
+    k = uid();
     localStorage.setItem('expanse.key', k);
   }
   return k;
