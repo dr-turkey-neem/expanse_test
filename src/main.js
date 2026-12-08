@@ -10,6 +10,7 @@ import { createBuilder } from './build/index.js';
 import { createPanel } from './panel.js';
 import { saveProfile, cleanProfile } from './profile.js';
 import { wallet } from './wallet.js';
+import { createFortune } from './places/fortune.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -23,7 +24,7 @@ look.st.time = timeFromClock();
 look.build();
 new ResizeObserver(() => look.resize()).observe(viewport);
 
-const { fountain, colliders } = buildBlock(scene);
+const { fountain, colliders, tent } = buildBlock(scene);
 
 // ---------- while you choose who you are, the camera drifts around the block ----------
 let previewing = true;
@@ -51,6 +52,7 @@ you.root.rotation.y = Math.PI;
 
 // ---------- everyone else ----------
 let builder = null; // the building tools (src/build/), made once the camera exists
+let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
 const others = new Map();
 const labels = document.getElementById('labels');
 function addOther(p) {
@@ -95,7 +97,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => builder?.onMessage(m),
+    message: (m) => { builder?.onMessage(m); fortune?.onMessage(m); },
   },
 );
 hud.setRoom(net.room);
@@ -118,6 +120,7 @@ renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive
 renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
 hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
+fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active });
 
 // ---------- the "You" panel: the camera comes close and steps aside so you can see yourself ----------
 let zoomBack = null; // the distance to return to when the panel closes
@@ -160,7 +163,7 @@ scene.add(marker);
 let markerT = 1, down = null, lastTap = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || builder.active) return (down = null);
+  if (!down || builder.active || fortune.active) return (down = null);
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
@@ -219,13 +222,14 @@ function frame() {
     camera.position.copy(controls.target).add(offset.setLength(nd));
     dist = nd;
   }
-  if (!builder.active) { // while building, the camera is free to pan around your land
+  if (!builder.active && !fortune.active) { // while building, the camera is free to pan around your land; at the fortune teller it looks at the table
     const want = v.copy(you.root.position).setY(you.height * 0.5);
     const delta = want.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * CAMERA.follow));
     controls.target.add(delta);
     camera.position.add(delta);
   }
   builder.update(dt, t, dist);
+  fortune.update(dt, t);
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));
   shift.y += (shift.gy - shift.y) * (1 - Math.exp(-dt * 6));

@@ -5,6 +5,7 @@ import { Server, routePartykitRequest } from 'partyserver';
 import { emptyWorld, applyOp, cleanPiece, cleanCells, packWorld, seedPieces, ck } from '../src/build/model.js';
 import { canEdit, canPlace, canPaint } from '../src/build/rules.js';
 import { PIECES } from '../src/build/catalog.js';
+import { Fortune } from './fortune.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -69,6 +70,7 @@ export class Block extends Server {
     if (m.t === 'claim') return this.claim(conn, pid, m.plot);
     if (m.t === 'tier') return this.openTier(pid, m.plot, +m.n);
     if (m.t === 'ops' && Array.isArray(m.ops)) return this.ops(conn, pid, m.ops.slice(0, 500));
+    if (m.t === 'fortune') return (this.fortune ??= new Fortune(this)).message(conn, pid, m); // the fortune teller (server/fortune.js)
   }
 
   async hello(conn, m) {
@@ -186,8 +188,9 @@ export class Block extends Server {
     for (let i = 0; i < gone.length; i += 128) await s.delete(gone.slice(i, i + 128));
   }
 
-  onClose(conn) {
+  async onClose(conn) {
     this.broadcast(JSON.stringify({ t: 'leave', id: conn.id }), [conn.id]);
+    await (this.fortune ??= new Fortune(this)).close(conn);
   }
 }
 
