@@ -250,6 +250,7 @@ function frame() {
   }
   builder.update(dt, t, dist);
   fortune.update(dt, t);
+  if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));
   shift.y += (shift.gy - shift.y) * (1 - Math.exp(-dt * 6));

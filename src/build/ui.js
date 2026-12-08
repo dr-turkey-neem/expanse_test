@@ -7,6 +7,7 @@ const CSS = `
 #bx{position:fixed;inset:0;pointer-events:none;z-index:5;font:15px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#243b37}
 #bx button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #bx [hidden]{display:none!important}
+.at-fortune #bx{display:none}
 .bx-main{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 52px);pointer-events:auto;
   background:#245e50;color:#fff!important;border:0;border-radius:24px;padding:11px 26px;font-weight:700!important;font-size:16px!important;box-shadow:0 4px 16px #0003;letter-spacing:.01em}
 @media (max-width:640px){.bx-main{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}} /* the bottom bar wraps to two rows on phones */
