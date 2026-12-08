@@ -8,9 +8,9 @@ import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, open
 import { canEdit, canPlace, canPaint, openingFits, snap } from './rules.js';
 import { roomAt } from './rooms.js';
 import { createView } from './view.js';
-import { drawPiece, DRAW, drawCells } from './draw.js';
+import { drawPiece, drawCells, LOOKS } from './draw.js';
 import { createUI } from './ui.js';
-import { tex } from '../world/textures.js';
+import { swatchURL } from '../world/craft.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
 
 const STEP = Math.PI / 4;
@@ -216,22 +216,12 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   let thumbR = null;
   function thumbOf(it) {
     if (it.type || it.tool === 'wall') return { img: thumbs.get(it.type || 'wall') || BLANK };
-    const look = it.code ? PAINTS[it.code].look : it.mat ? (it.mat === 'wood' ? 'wood' : it.mat) : null;
+    if (it.mat) { const W = WALL_MATS[it.mat]; return { swatch: `background-image:url(${swatchURL(W.craft, W.color)})` }; }
+    const look = it.code ? PAINTS[it.code].look : null;
     if (!look) return { swatch: 'background:repeating-linear-gradient(45deg,#eee 0 6px,#fff 6px 12px)' };
     if (look === 'water') return { swatch: 'background:linear-gradient(160deg,#7fb8c8,#3f7f95)' };
-    const name = { plaster: 'plaster', brick: 'brick', wood: 'planks', stone: 'stone', grass: 'grass', path: 'cobble', sand: 'sand', planks: 'planks', tiles: 'tiles', stoneFloor: 'flagstone' }[look];
-    return { swatch: `background-image:url(${swatchURL(name)})` };
-  }
-  const swatches = new Map();
-  function swatchURL(name) {
-    if (!swatches.has(name)) {
-      const src = tex(name).image;
-      const c = document.createElement('canvas');
-      c.width = c.height = 96;
-      c.getContext('2d').drawImage(src, 0, 0, 192, 192, 0, 0, 96, 96);
-      swatches.set(name, c.toDataURL());
-    }
-    return swatches.get(name);
+    const L = LOOKS[look];
+    return { swatch: `background-image:url(${swatchURL(L.craft, L.color)})` };
   }
   function renderThumbs(list) {
     const todo = list.filter((it) => (it.type || it.tool === 'wall') && !thumbs.has(it.type || 'wall'));
@@ -240,7 +230,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       thumbR = { r: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(28, 62 / 52, 0.1, 100) };
       thumbR.r.setSize(124, 104, false);
       thumbR.r.outputColorSpace = THREE.SRGBColorSpace;
-      thumbR.r.toneMapping = THREE.ACESFilmicToneMapping;
+      thumbR.r.toneMapping = THREE.NeutralToneMapping;
       thumbR.scene.add(new THREE.HemisphereLight('#fff6e8', '#8a7a66', 2.2));
       const sun = new THREE.DirectionalLight('#ffe2bf', 2.4);
       sun.position.set(3, 6, 4);
@@ -248,8 +238,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     }
     for (const it of todo) {
       const type = it.type || 'wall';
-      const p = { id: `thumb-${type}`, type, x: 0, z: 0, r: 0, color: PIECES[type].color, len: 2, mat: 'brick' };
-      const g = PIECES[type].kind === 'wall' ? drawPiece(p) : DRAW[type](p);
+      const p = { id: `thumb-${type}`, type, x: 0, z: 0, r: 0, color: PIECES[type].color, len: 2, mat: 'plaster' };
+      const g = drawPiece(p);
       thumbR.scene.add(g);
       const box = new THREE.Box3().setFromObject(g);
       const size = box.getSize(new THREE.Vector3()).length();
@@ -360,7 +350,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const def = PIECES[p.type];
     const g = ghostAt(0, `${p.type}|${p.color}|${p.len || ''}|${p.mat || ''}`, () => {
       const holder = new THREE.Group();
-      holder.add(def.kind === 'opening' ? DRAW[p.type](p) : drawPiece(p));
+      holder.add(drawPiece(p));
       return holder;
     });
     if (def.kind === 'opening') {

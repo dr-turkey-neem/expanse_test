@@ -1,70 +1,65 @@
-// Materials and props made from simple shapes. Placeholders for real models later.
+// Props made from simple shapes in felt, clay and toy wood (style board 02, look C).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex, label } from './textures.js';
+import { craft, plain, glowing, boxUV } from './craft.js';
+import { addLamp } from './lightfx.js';
 
-// ---------- materials: registered so a time of day can tint them ----------
-const registry = [];
-
+/** A plain lit material (glass, a sign's face). Kept for the few things that aren't crafts. */
 export function M(key, opts = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...opts });
+  const m = plain({ roughness: 0.85, ...opts });
   m.userData.key = key;
-  m.userData.baseColor = m.color.clone();
-  m.userData.baseRough = m.roughness;
-  registry.push(m);
   return m;
 }
 
-export function tintMaterials(look) {
-  const white = new THREE.Color(1, 1, 1);
-  for (const m of registry) {
-    const k = m.userData.key;
-    m.color.copy(m.userData.baseColor);
-    if (look.tints?.[k]) m.color.multiply(new THREE.Color(look.tints[k]));
-    if (k === 'glow') m.emissiveIntensity = look.glow;
-    void white;
-  }
-}
+// Which surfaces answer a passing wisp, and how much (board 02's RESPOND, a little stronger
+// at the game's distance), and how far they sway.
+const LEAF = { respond: 0.5, stir: 0.1 };
 
 export const mat = {};
-export function makeMaterials(cell) {
-  const rep = cell / 4;
-  mat.meadow = M('meadow', { map: tex('meadow', 160), roughness: 1 });
-  mat.grass = M('grass', { map: tex('grass', rep), roughness: 1 });
-  mat.pavers = M('pavers', { map: tex('pavers', rep * 1.3) });
-  mat.cobbleX = M('cobble', { map: tex('cobble', 10, 1) });
-  mat.cobbleZ = M('cobble', { map: tex('cobble', 1, 10) });
-  mat.soil = M('soil', { map: tex('soil', 1), roughness: 1 });
-  mat.curb = M('stone', { map: tex('stone', 8, 1) });
-  mat.stone = M('stone', { map: tex('stone', 1) });
-  mat.hedge = M('hedge', { color: '#5f8a4a', map: tex('grass', 2, 1), roughness: 1 });
-  mat.leaf = M('leaf', { color: '#6f9a4f', roughness: 0.9 });
-  mat.leafDark = M('leaf', { color: '#4f7a3f', roughness: 0.9 });
-  mat.leafWarm = M('leafWarm', { color: '#a7a245', roughness: 0.9 });
-  mat.leafAutumn = M('leafWarm', { color: '#c0703a', roughness: 0.9 });
-  mat.trunk = M('wood', { color: '#6b4a32', roughness: 0.95 });
-  mat.wood = M('wood', { color: '#a7764c', roughness: 0.7 });
-  mat.woodDark = M('wood', { color: '#6e4b33', roughness: 0.7 });
-  mat.brick = M('brick', { map: tex('brick', 2, 1) });
-  mat.plaster = M('plaster', { map: tex('plaster', 2, 1) });
-  mat.trim = M('trim', { color: '#efe6d4', roughness: 0.6 });
-  mat.trimDark = M('trim', { color: '#3e4f4b', roughness: 0.6 });
-  mat.water = M('water', { color: '#5e9fb2', roughness: 0.05, metalness: 0.15, transparent: true, opacity: 0.85 });
-  mat.metal = M('metal', { color: '#3a3f3e', roughness: 0.45, metalness: 0.6 });
-  mat.glow = M('glow', { color: '#fff3d6', emissive: '#ffd79a', emissiveIntensity: 0.6 });
-  mat.awning = M('awning', { map: tex('awning', 1), roughness: 0.9 });
-  mat.tent = M('tent', { color: '#6b3b6e', roughness: 0.9 });
-  mat.tentTrim = M('tent', { color: '#e8c36a', roughness: 0.6, metalness: 0.2 });
-  mat.crystal = M('glow', { color: '#d8ccff', emissive: '#9f8cff', emissiveIntensity: 0.6, roughness: 0.1 });
-  mat.cloth = M('fabric', { color: '#3a2a4a', roughness: 0.95 });
-  mat.rope = M('rope', { color: '#d8c49a', roughness: 1 });
-  mat.flowerColors = ['#e86f6f', '#f2c14e', '#f4f0e6', '#b88ad8', '#ef9bb8', '#e8884a'].map((c) => M('flower', { color: c, roughness: 0.8 }));
-  mat.catalog = ['#d9534f', '#f0ad4e', '#5bc0de', '#5cb85c', '#8e6cc9', '#2f7d6d', '#e0629a', '#3b5b92'].map((c) => M('catalog', { color: c, roughness: 0.5 }));
+export function makeMaterials() {
+  // ground: felt patchwork lawns on a felt meadow, a felt plaza and felt paths
+  mat.meadow = craft('patch', '#9cb05a', { respond: 0.55, wash: true, tile: 16 });
+  mat.grass = craft('patch', '#7aa44a', { respond: 0.55, wash: true }); // the plots' lawns
+  mat.edgeGrass = craft('patch', '#8eaa50', { respond: 0.55, wash: true, tile: 10.4 }); // shared edges: a little more meadow
+  mat.pavers = craft('felt', '#dcc2a2', { tile: 2.2 });
+  mat.cobbleX = mat.cobbleZ = craft('felt', '#ddc6a2', { tile: 2.2 });
+  mat.soil = craft('felt', '#8c6448', { tile: 1.2 });
+  mat.curb = mat.stone = craft('clay', '#c4b8a6');
+  // plants: stitched hedges, felt leaves; they brighten and stir as a wisp goes by
+  mat.hedge = craft('stitch', '#4f8a44', { respond: 0.6, stir: 0.05, wash: true });
+  mat.leaf = craft('felt', '#62a04a', LEAF);
+  mat.leafDark = craft('felt', '#40804c', LEAF);
+  mat.leafWarm = craft('felt', '#ccb442', LEAF);
+  mat.leafAutumn = craft('felt', '#e3823c', LEAF);
+  // wood: smooth toy dowels and planks
+  mat.trunk = craft('wood', '#a06c44');
+  mat.wood = craft('wood', '#cf9558');
+  mat.woodDark = craft('wood', '#905c38');
+  // walls: the shop is cardboard, the rest pressed clay
+  mat.brick = craft('cardboard', '#c99a66');
+  mat.plaster = craft('clay', '#f0e2c6');
+  mat.trim = craft('clay', '#f7efe0');
+  mat.trimDark = craft('painted', '#3f5754');
+  mat.water = plain({ color: '#4ea0c4', roughness: 0.08, metalness: 0.1 });
+  mat.metal = plain({ color: '#4a4a52', roughness: 0.4, metalness: 0.45 });
+  mat.glow = glowing('#fff0c8', '#efe7d2');
+  mat.awning = craft('felt', '#ffffff', { map: tex('awning'), tile: 5.2 });
+  mat.tent = craft('felt', '#8e406f');
+  mat.tentTrim = craft('painted', '#f2c452');
+  mat.crystal = glowing('#d0c4ff');
+  mat.cloth = craft('felt', '#3c2c4c');
+  mat.rope = craft('knit', '#d8c49a', { tile: 0.3 });
+  mat.knot = craft('felt', '#f7efe0');
+  mat.flowerColors = ['#e9524a', '#f7c646', '#f8f2e6', '#9c6cd2', '#f18eb4', '#ff8c3c'].map((c) => craft('felt', c, { respond: 1.4, stir: 0.08 }));
+  mat.catalog = ['#d9534f', '#f0ad4e', '#5bc0de', '#5cb85c', '#8e6cc9', '#2f7d6d', '#e0629a', '#3b5b92'].map((c) => craft('paper', c));
   return mat;
 }
 
 // ---------- helpers ----------
 export function add(parent, geo, m, x = 0, y = 0, z = 0, { cast = true, receive = true } = {}) {
+  if (m.userData?.tile) boxUV(geo, m.userData.tile);
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
   mesh.castShadow = cast;
@@ -72,7 +67,13 @@ export function add(parent, geo, m, x = 0, y = 0, z = 0, { cast = true, receive 
   parent.add(mesh);
   return mesh;
 }
-export const box = (p, w, h, d, m, x, y, z, o) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z, o);
+const ROUND = 0.16; // every box gets soft, pressed edges
+/** A box with soft pressed edges, like clay or a stuffed felt shape. */
+export function softBox(w, h, d) {
+  const rad = Math.min(ROUND, Math.min(w, h, d) * 0.45);
+  return rad > 0.012 ? new RoundedBoxGeometry(w, h, d, 2, rad) : new THREE.BoxGeometry(w, h, d);
+}
+export const box = (p, w, h, d, m, x, y, z, o) => add(p, softBox(w, h, d), m, x, y, z, o);
 export const cyl = (p, rt, rb, h, m, x, y, z, seg = 16, o) => add(p, new THREE.CylinderGeometry(rt, rb, h, seg), m, x, y, z, o);
 export const ball = (p, r, m, x, y, z, detail = 2, o) => add(p, new THREE.IcosahedronGeometry(r, detail), m, x, y, z, o);
 export function group(parent, x = 0, z = 0, rot = 0) {
@@ -88,61 +89,108 @@ export function ground(parent, w, d, m, x, z, y = 0.02) {
   return mesh;
 }
 function faced(m, faceTex) {
-  const face = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.7 });
+  const face = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.9 });
   return [m, m, m, m, face, m];
 }
+/** A sign's board: a plain box, since its front face carries the words. */
+const signBox = (p, w, h, d, m, x, y, z) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z);
 
-// ---------- nature ----------
-export function tree(p, x, z, s, r, detail = 2) {
+// ---------- nature (board 02 C: dowel trunks, felt crowns, button flowers) ----------
+const leafOf = (r) => { const x = r(); return x < 0.45 ? mat.leaf : x < 0.75 ? mat.leafDark : x < 0.9 ? mat.leafWarm : mat.leafAutumn; };
+export function tree(p, x, z, s, r, detail = 3) {
   const g = group(p, x, z, r() * 6);
-  cyl(g, 0.12 * s, 0.18 * s, 1.6 * s, mat.trunk, 0, 0.8 * s, 0, 8);
-  const lm = [mat.leaf, mat.leafDark, mat.leafWarm, mat.leafAutumn][Math.min(3, Math.floor(r() * 3.3))];
-  ball(g, 1.0 * s, lm, 0, 2.2 * s, 0, detail);
-  ball(g, 0.75 * s, lm, 0.55 * s, 1.85 * s, 0.2 * s, detail);
-  ball(g, 0.7 * s, lm, -0.45 * s, 2.0 * s, -0.3 * s, detail);
+  cyl(g, 0.1 * s, 0.1 * s, 1.6 * s, mat.trunk, 0, 0.8 * s, 0, detail > 2 ? 10 : 7);
+  if (r() < 0.3) {
+    for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry((1.15 - i * 0.28) * s, 1.25 * s, detail > 2 ? 18 : 10), mat.leafDark, 0, (1.55 + i * 0.7) * s, 0);
+  } else {
+    const b = ball(g, 1.1 * s, leafOf(r), 0, 2.3 * s, 0, detail);
+    b.scale.set(1, 1.12, 1);
+  }
   return g;
 }
-export function pine(p, x, z, s, r) {
+export function pine(p, x, z, s, r, detail = 3) {
   const g = group(p, x, z, r() * 6);
-  cyl(g, 0.1 * s, 0.14 * s, 1.2 * s, mat.trunk, 0, 0.6 * s, 0, 6);
-  for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry((1.2 - i * 0.3) * s, 1.4 * s, 9), mat.leafDark, 0, (1.4 + i * 0.75) * s, 0);
+  cyl(g, 0.1 * s, 0.1 * s, 1.2 * s, mat.trunk, 0, 0.6 * s, 0, 7);
+  for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry((1.2 - i * 0.3) * s, 1.4 * s, detail > 2 ? 18 : 10), mat.leafDark, 0, (1.4 + i * 0.75) * s, 0);
   return g;
 }
 export function bush(p, x, z, s, m = mat.leafDark) {
   const b = ball(p, 0.5 * s, m, x, 0.35 * s, z, 2);
-  b.scale.y = 0.75;
+  b.scale.y = 0.9;
 }
 export function rock(p, x, z, s, r) {
-  const m = add(p, new THREE.DodecahedronGeometry(0.4 * s, 0), mat.stone, x, 0.15 * s, z);
+  const m = add(p, new THREE.DodecahedronGeometry(0.4 * s, 1), mat.stone, x, 0.12 * s, z);
   m.rotation.set(r() * 3, r() * 3, r() * 3);
   m.scale.y = 0.6;
 }
+const BUTTON = new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12);
+const KNOT = new THREE.IcosahedronGeometry(0.04, 0);
+/** A felt button on a stem of air, with a little knot in the middle. */
+export function buttonFlower(p, x, z, m, h = 0.3, tilt = 0.35) {
+  const b = add(p, BUTTON, m, x, h, z, { cast: false });
+  b.rotation.x = tilt;
+  add(p, KNOT, mat.knot, x, h + 0.035, z + 0.012, { cast: false });
+}
 export function flowers(p, x, z, w, d, r, n = 40) {
   box(p, w, 0.22, d, mat.soil, x, 0.11, z);
-  const geo = new THREE.IcosahedronGeometry(0.09, 1);
-  for (let i = 0; i < n; i++) {
-    const m = mat.flowerColors[Math.floor(r() * mat.flowerColors.length)];
-    add(p, geo, m, x + (r() - 0.5) * (w - 0.2), 0.3 + r() * 0.12, z + (r() - 0.5) * (d - 0.2), { cast: false });
-  }
+  for (let i = 0; i < n; i++) buttonFlower(p, x + (r() - 0.5) * (w - 0.2), z + (r() - 0.5) * (d - 0.2), mat.flowerColors[Math.floor(r() * mat.flowerColors.length)], 0.3 + r() * 0.12, 0.2 + r() * 0.3);
   for (let i = 0; i < n / 3; i++) bush(p, x + (r() - 0.5) * (w - 0.3), z + (r() - 0.5) * (d - 0.3), 0.35, mat.leaf);
 }
 
 // ---------- street furniture ----------
 export function bench(p, x, z, rot) {
   const g = group(p, x, z, rot);
-  box(g, 1.6, 0.08, 0.45, mat.wood, 0, 0.45, 0);
-  box(g, 1.6, 0.4, 0.06, mat.wood, 0, 0.7, -0.22);
-  for (const sx of [-0.7, 0.7]) box(g, 0.08, 0.45, 0.4, mat.metal, sx, 0.22, 0);
+  box(g, 1.7, 0.09, 0.48, mat.wood, 0, 0.46, 0);
+  box(g, 1.7, 0.42, 0.07, mat.wood, 0, 0.74, -0.22);
+  for (const sx of [-0.72, 0.72]) box(g, 0.09, 0.46, 0.42, mat.metal, sx, 0.23, 0);
 }
+
+// lamp halos: a soft sprite over every lamp, lit at dusk
+export const halos = { pts: [], material: null };
 export function lampPost(p, x, z) {
-  cyl(p, 0.05, 0.07, 3, mat.metal, x, 1.5, z, 8);
-  ball(p, 0.17, mat.glow, x, 3.1, z, 1, { cast: false });
-  cyl(p, 0.22, 0.05, 0.12, mat.metal, x, 3.3, z, 8);
+  cyl(p, 0.06, 0.09, 3.1, mat.metal, x, 1.55, z, 8);
+  cyl(p, 0.16, 0.12, 0.12, mat.metal, x, 0.06, z, 8);
+  ball(p, 0.2, mat.glow, x, 3.2, z, 2, { cast: false });
+  cyl(p, 0.26, 0.06, 0.14, mat.metal, x, 3.42, z, 8);
+  addLamp(x, 2.6, z, '#ffc878', 8, 'lamp');
+  halos.pts.push([x, 3.2, z, '#ffcf8a', 2.6]);
+}
+let haloTex;
+function haloTexture() {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(0.6, 'rgba(255,255,255,0.15)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  haloTex = new THREE.CanvasTexture(c);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+/** Every lamp's soft halo: sprites sharing one material, whose opacity follows the time of day. */
+export function makeHalos(root) {
+  const m = new THREE.SpriteMaterial({ map: haloTexture(), color: '#ffcf8a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const g = new THREE.Group();
+  g.userData.dynamic = true;
+  for (const [x, y, z, , size] of halos.pts) {
+    const sp = new THREE.Sprite(m);
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(size);
+    g.add(sp);
+  }
+  root.add(g);
+  halos.material = m;
+  return m;
 }
 export function sign(p, x, z, rot, text, sub, opts = {}) {
   const g = group(p, x, z, rot);
   box(g, 0.09, 1.3, 0.09, mat.woodDark, 0, 0.65, 0);
-  box(g, 1.6, 0.8, 0.06, faced(mat.wood, label(text, { sub, ...opts })), 0, 1.4, 0.06);
+  signBox(g, 1.6, 0.8, 0.06, faced(mat.wood, label(text, { sub, ...opts })), 0, 1.4, 0.06);
   return g;
 }
 export function planter(p, x, z, r) {
@@ -188,9 +236,9 @@ export function storefront(p, x, z, rot) {
     ['Tiny Ferry', 'co-op puzzle', '#c9824f', '#fff6e6'],
   ];
   titles.forEach(([t, s, bg, fg], i) => {
-    box(g, 1.15, 1.55, 0.05, faced(mat.trim, label(t, { sub: s, bg, fg, w: 384, h: 512 })), -1.45 + i * 1.45, 1.35, -0.97);
+    signBox(g, 1.15, 1.55, 0.05, faced(mat.trim, label(t, { sub: s, bg, fg, w: 384, h: 512 })), -1.45 + i * 1.45, 1.35, -0.97);
   });
-  box(g, 2.4, 0.6, 0.08, faced(mat.trim, label('The Shop', { sub: 'try something new', w: 512, h: 160 })), 0, 3.35, 0.2);
+  signBox(g, 2.4, 0.6, 0.08, faced(mat.trim, label('The Shop', { sub: 'try something new', w: 512, h: 160 })), 0, 3.35, 0.2);
   box(g, 1.6, 0.9, 0.7, mat.wood, 0, 0.45, 0.4);
   for (let i = 0; i < 6; i++) box(g, 0.18, 0.28, 0.24, mat.catalog[i], -0.6 + i * 0.24, 1.04, 0.4);
   return g;
@@ -212,6 +260,8 @@ export function fortuneTent(p, x, z, rot) {
   box(g, 1.0, 0.75, 0.7, mat.cloth, 0, 0.375, 0.6);
   ball(g, 0.2, mat.crystal, 0, 0.95, 0.6, 2, { cast: false });
   cyl(g, 0.12, 0.16, 0.06, mat.tentTrim, 0, 0.78, 0.6, 12);
+  const w = new THREE.Vector3(0, 1.3, 1.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+  addLamp(x + w.x, w.y, z + w.z, '#b49cff', 5, 'crystal');
   sign(g, 2.6, 2.2, -0.3, 'Fortunes', 'three cards · a short reading', { bg: '#3a2a4a', fg: '#f3e3b0' });
   return g;
 }
@@ -222,10 +272,10 @@ export function newsKiosk(p, x, z, rot) {
   box(g, 2.6, 0.12, 2.2, mat.woodDark, 0, 2.4, 0);
   box(g, 2.0, 0.08, 0.5, mat.wood, 0, 1.0, 0.75);
   for (let i = 0; i < 5; i++) {
-    const paper = box(g, 0.32, 0.02, 0.42, M('paper', { color: i % 2 ? '#f1ece0' : '#e9e2d0' }), -0.8 + i * 0.4, 1.05, 0.75);
+    const paper = box(g, 0.32, 0.02, 0.42, craft('paper', i % 2 ? '#f1ece0' : '#e9e2d0'), -0.8 + i * 0.4, 1.05, 0.75);
     paper.rotation.y = (i - 2) * 0.05;
   }
-  box(g, 1.8, 0.45, 0.06, faced(mat.trim, label('The Block Paper', { sub: 'coming soon', w: 512, h: 128 })), 0, 2.75, 0.75);
+  signBox(g, 1.8, 0.45, 0.06, faced(mat.trim, label('The Block Paper', { sub: 'coming soon', w: 512, h: 128 })), 0, 2.75, 0.75);
   return g;
 }
 
