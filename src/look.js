@@ -1,5 +1,6 @@
-// Light, color and post-processing. Look C from style board 01 (golden warmth),
-// in three times of day. All the look's values live in TIMES.
+// Light, color and post-processing: style board 02, look C (felt and clay), in three times of
+// day: a soft morning, the golden afternoon and golden dusk with the lamps lit.
+// All the look's values live in TIMES.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -10,42 +11,43 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
-import { tintMaterials } from './world/props.js';
+import { lightGlows, setCraftQuality } from './world/craft.js';
+import { setFxLight, stepFx } from './world/lightfx.js';
 import { QUALITY } from './config.js';
 
+// sun: color, intensity, where it stands (radians). hemi: sky light (its color is the color of
+// shadows). grade: the finishing pass (lift tints the darks). glow: lamps and windows (0 day,
+// 1 lit). lamps: how much lamplight falls around them. wisp: how much a wisp's light shows.
 export const TIMES = {
   morning: {
     label: 'Morning',
     exposure: 1.0,
-    sun: { color: '#ffd6a6', intensity: 2.7, azimuth: 1.1, elevation: 0.5 },
-    hemi: { sky: '#c4d6ef', ground: '#7a6a52', intensity: 0.65 },
-    env: 0.35, ao: 0.8,
-    grade: { sat: 1.08, con: 1.04, warm: 0.03, vig: 0.34 },
-    sky: '#ecd8c0', fog: [180, 520],
-    tints: { grass: '#fff2d6', meadow: '#ffecd0' },
-    glow: 0.4, bloom: 0.15,
+    sun: { color: '#ffe8c8', intensity: 2.7, azimuth: 1.0, elevation: 0.68 },
+    hemi: { sky: '#cfdcf2', ground: '#a8946e', intensity: 0.75 },
+    env: 0.4, ao: 1,
+    grade: { sat: 1.08, con: 1.02, warm: 0.025, vig: 0.34, lift: '#14100c' },
+    sky: '#eee0c8', fog: [130, 440],
+    glow: 0.3, lamps: 0, wisp: 0.35, bloom: 0.15,
   },
   afternoon: {
     label: 'Afternoon',
     exposure: 1.0,
-    sun: { color: '#ffc48c', intensity: 3.2, azimuth: 3.9, elevation: 0.58 }, // a bit higher than the board's: long shadows hide your build
-    hemi: { sky: '#9cb5dc', ground: '#6a4b3a', intensity: 0.5 },
-    env: 0.28, ao: 0.85,
-    grade: { sat: 1.12, con: 1.08, warm: 0.045, vig: 0.4 },
-    sky: '#e7c9a6', fog: [180, 520],
-    tints: { grass: '#fff0c8', meadow: '#ffe9c0' },
-    glow: 0.8, bloom: 0.2,
+    sun: { color: '#ffd7a0', intensity: 2.9, azimuth: 3.9, elevation: 0.6 }, // fairly high: long shadows hide your build
+    hemi: { sky: '#c4d2ee', ground: '#a48a62', intensity: 0.72 },
+    env: 0.35, ao: 1,
+    grade: { sat: 1.1, con: 1.03, warm: 0.035, vig: 0.38, lift: '#16100a' },
+    sky: '#ecd5b2', fog: [130, 440],
+    glow: 0.45, lamps: 0, wisp: 0.5, bloom: 0.18,
   },
   evening: {
-    label: 'Evening',
-    exposure: 1.15,
-    sun: { color: '#ff9455', intensity: 1.5, azimuth: 4.7, elevation: 0.16 },
-    hemi: { sky: '#6d7cae', ground: '#3d302c', intensity: 0.7 },
-    env: 0.18, ao: 0.9,
-    grade: { sat: 1.1, con: 1.06, warm: 0.03, vig: 0.5 },
-    sky: '#8e7fa2', fog: [140, 440],
-    tints: { grass: '#e9e0d0', meadow: '#e2d8cc' },
-    glow: 3.2, bloom: 0.75,
+    label: 'Dusk',
+    exposure: 1.0,
+    sun: { color: '#ffa060', intensity: 2.0, azimuth: 5.7, elevation: 0.34 },
+    hemi: { sky: '#8c86c4', ground: '#5c4636', intensity: 0.7 },
+    env: 0.25, ao: 1,
+    grade: { sat: 1.1, con: 1.04, warm: 0.04, vig: 0.46, lift: '#1c0e24' },
+    sky: '#d9a283', fog: [80, 320], // closer than the others: the golden haze is the dusk
+    glow: 1.3, lamps: 1.0, wisp: 1.0, bloom: 0.3,
   },
 };
 
@@ -55,10 +57,15 @@ export function timeFromClock(d = new Date()) {
   return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 18 ? 'afternoon' : 'evening';
 }
 
+// The finishing pass: saturation, contrast, warmth, lifted darks, a fine grain, a vignette.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, sat: { value: 1 }, con: { value: 1 }, warm: { value: 0 }, vig: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null }, sat: { value: 1 }, con: { value: 1 }, warm: { value: 0 }, vig: { value: 0 },
+    lift: { value: new THREE.Color(0, 0, 0) }, grain: { value: 0.035 }, time: { value: 0 },
+  },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, con, warm, vig; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, con, warm, vig, grain, time; uniform vec3 lift; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 col = c.rgb;
@@ -66,6 +73,8 @@ const GradeShader = {
       col = mix(vec3(l), col, sat);
       col = (col - 0.5) * con + 0.5;
       col += vec3(warm, warm * 0.35, -warm);
+      col += lift * (1.0 - smoothstep(0.0, 0.55, l));
+      if (grain > 0.0) col += (hash(gl_FragCoord.xy + fract(time) * 91.0) - 0.5) * grain;
       vec2 d = vUv - 0.5;
       col *= 1.0 - dot(d, d) * vig * 2.2;
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
@@ -74,7 +83,7 @@ const GradeShader = {
 
 export function createLook(renderer, scene, camera, viewport) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -89,11 +98,12 @@ export function createLook(renderer, scene, camera, viewport) {
   const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1);
   scene.add(hemi);
 
-  const st = { time: 'afternoon', phone: false, composer: null, ao: null, bloom: null, tiltH: null, tiltV: null, grade: null, sunDir: new THREE.Vector3() };
+  const st = { time: 'afternoon', phone: false, halos: null, composer: null, ao: null, bloom: null, tiltH: null, tiltV: null, grade: null, sunDir: new THREE.Vector3() };
 
   function build() {
     st.composer?.dispose();
     const q = st.phone ? QUALITY.phone : QUALITY.desktop;
+    setCraftQuality(st.phone);
     const dpr = Math.min(devicePixelRatio, q.dpr);
     renderer.setPixelRatio(dpr);
     const w = viewport.clientWidth, h = viewport.clientHeight;
@@ -101,7 +111,18 @@ export function createLook(renderer, scene, camera, viewport) {
     const c = new EffectComposer(renderer, rt);
     c.addPass(new RenderPass(scene, camera));
     st.ao = q.ao ? new GTAOPass(scene, camera, w, h) : null;
-    if (st.ao) { st.ao.updateGtaoMaterial({ radius: 0.7 }); c.addPass(st.ao); }
+    if (st.ao) {
+      st.ao.updateGtaoMaterial({ radius: 0.9 });
+      // corner shading must not see glows, halos, ripples or trails (they'd come out as dark smudges)
+      const hide = st.ao._overrideVisibility.bind(st.ao);
+      st.ao._overrideVisibility = () => {
+        hide();
+        scene.traverseVisible((o) => {
+          if ((o.isSprite || o.isPoints || ((o.isMesh || o.isLine) && o.material.transparent)) && o.visible) { o.visible = false; st.ao._visibilityCache.push(o); }
+        });
+      };
+      c.addPass(st.ao);
+    }
     st.bloom = q.bloom ? new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.6, 0.85) : null;
     if (st.bloom) c.addPass(st.bloom);
     c.addPass(new OutputPass());
@@ -111,6 +132,7 @@ export function createLook(renderer, scene, camera, viewport) {
     c.addPass(st.tiltH);
     c.addPass(st.tiltV);
     st.grade = new ShaderPass(GradeShader);
+    st.grade.uniforms.grain.value = st.phone ? 0 : 0.035; // film grain: desktop only
     c.addPass(st.grade);
     st.composer = c;
     sun.shadow.mapSize.setScalar(q.shadowMap);
@@ -143,11 +165,15 @@ export function createLook(renderer, scene, camera, viewport) {
     scene.fog = new THREE.Fog(L.sky, L.fog[0], L.fog[1]);
     if (st.ao) st.ao.blendIntensity = L.ao;
     if (st.bloom) st.bloom.strength = L.bloom;
-    Object.assign(st.grade.uniforms.sat, { value: L.grade.sat });
-    st.grade.uniforms.con.value = L.grade.con;
-    st.grade.uniforms.warm.value = L.grade.warm;
-    st.grade.uniforms.vig.value = L.grade.vig;
-    tintMaterials(L);
+    const g = st.grade.uniforms;
+    g.sat.value = L.grade.sat;
+    g.con.value = L.grade.con;
+    g.warm.value = L.grade.warm;
+    g.vig.value = L.grade.vig;
+    g.lift.value.set(L.grade.lift);
+    lightGlows(Math.min(1, L.glow));
+    setFxLight({ wisp: L.wisp, lamps: L.lamps, respond: 1 });
+    if (st.halos) { st.halos.opacity = L.lamps * 0.75; st.halos.visible = L.lamps > 0.01; } // no draws by day
   }
 
   /** Shadows cover what the camera sees: tight and sharp up close, wide when zoomed out. */
@@ -164,6 +190,7 @@ export function createLook(renderer, scene, camera, viewport) {
     const tx = Math.round(target.x / texel) * texel, tz = Math.round(target.z / texel) * texel;
     sun.target.position.set(tx, 0, tz);
     sun.position.set(tx, 0, tz).addScaledVector(st.sunDir, 250);
+    sun.shadow.radius = dist < 40 ? 3 : 1.5; // softer up close, where you edit
   }
 
   function setBlur(px) {
@@ -176,6 +203,13 @@ export function createLook(renderer, scene, camera, viewport) {
   return {
     st, build, resize, setTime, followShadow, setBlur,
     setPhone(on) { st.phone = on; build(); },
+    /** The lamp halos' material: they light up at dusk. */
+    setHalos(material) { st.halos = material; setTime(st.time); },
+    /** Once a frame: wisps and lamps light the world, and the world answers. */
+    step(people, focus, dt, t) {
+      stepFx(people, focus, dt, t, st.phone);
+      st.grade.uniforms.time.value = t;
+    },
     render(dt) { st.composer.render(dt); },
   };
 }

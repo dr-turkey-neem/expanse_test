@@ -1,60 +1,66 @@
-// How built things look. Simple shapes for now: after style round 2 this is the file to
-// replace. Each builder gets a piece and returns a group in the piece's own space
-// (origin on the ground at its middle, +x along its width, +z along its depth).
+// How built things look: every piece is made of a craft (felt, clay, toy or painted wood,
+// cardboard, knitted wool, paper, cork; see src/world/craft.js), in the player's color.
+// Each builder gets a piece and returns a group in the piece's own space (origin on the
+// ground at its middle, +x along its width, +z along its depth).
 import * as THREE from 'three';
 import { BUILD } from '../config.js';
-import { PIECES } from './catalog.js';
-import { M, mat, add, box, cyl, ball } from '../world/props.js';
-import { tex, rng } from '../world/textures.js';
+import { PIECES, WALL_MATS } from './catalog.js';
+import { M, mat, add, box, cyl, ball, buttonFlower } from '../world/props.js';
+import { rng } from '../world/textures.js';
+import { craft, plain, CRAFTS } from '../world/craft.js';
 import { cellMid } from './model.js';
 
-// ---------- materials, cached by look and color ----------
-const cache = new Map();
-function once(key, make) {
-  if (!cache.has(key)) cache.set(key, make());
-  return cache.get(key);
-}
-export const paint = (color, rough = 0.75) => once(`paint|${color}|${rough}`, () => M('piece', { color, roughness: rough }));
-const glass = () => once('glass', () => M('glass', { color: '#cfe3ea', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
-const white = () => paint('#f4f0e6', 0.9);
-const dark = () => paint('#3a3330', 0.6);
+// ---------- materials ----------
+let fam = 'painted'; // the craft of the piece being drawn (set by drawPiece)
+/** The piece's own craft in `color`. (`rough` is the craft's business now; kept for callers.) */
+export const paint = (color) => craft(fam, color);
+let glassMat;
+const glass = () => (glassMat ||= M('glass', { color: '#cfe3ea', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }));
+const white = () => craft('felt', '#f4f0e6');
+const dark = () => craft('painted', '#3a3330');
+const LEAF = { respond: 0.5, stir: 0.1 };
+const leafy = (color) => craft('felt', color, LEAF);
 
-// world-scaled textures: meters per texture repeat
-const TEX = { plaster: ['plaster', 2.4], brick: ['brick', 2], wood: ['planks', 2], stone: ['stone', 2.4], grass: ['grass', 4], path: ['cobble', 3], sand: ['sand', 3], planks: ['planks', 2], tiles: ['tiles', 1.2], stoneFloor: ['flagstone', 1.8], roof: ['roof', 2] };
-export function surface(look, color = '#ffffff') {
-  if (look === 'water') return once('water', () => M('water', { color: '#2f7896', roughness: 0.08, metalness: 0 }));
-  return once(`surf|${look}|${color}`, () => {
-    const [name] = TEX[look];
-    const m = M(look === 'grass' ? 'grass' : 'surface', { color, map: tex(name, 1), roughness: look === 'tiles' ? 0.5 : 0.9, side: FLOORS.has(look) ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    return m;
+/** Painted ground and floors: which craft, in which color. */
+export const LOOKS = {
+  grass: { craft: 'patch', color: '#7aa44a', respond: 0.55 },
+  path: { craft: 'felt', color: '#ddc6a2', tile: 2.2 },
+  sand: { craft: 'felt', color: '#e6d2ac', tile: 1.6 },
+  planks: { craft: 'wood', color: '#cf9558', tile: 1.2 },
+  tiles: { craft: 'clayTile', color: '#e2c8a4', tile: 1.2 },
+  stoneFloor: { craft: 'clay', color: '#c4b8a6' },
+  cork: { craft: 'cork', color: '#c08a5a' },
+  feltFloor: { craft: 'felt', color: '#b8577a' },
+  cardFloor: { craft: 'cardboard', color: '#c99a66' },
+};
+const FLOORS = new Set(['planks', 'tiles', 'stoneFloor', 'cork', 'feltFloor', 'cardFloor']);
+export function surface(look, color) {
+  if (look === 'water') return (surface.water ||= plain({ color: '#2f7896', roughness: 0.08, metalness: 0 }));
+  const L = LOOKS[look] || LOOKS.path;
+  return craft(L.craft, color || L.color, {
+    respond: L.respond || 0, tile: L.tile, side: FLOORS.has(look) ? THREE.DoubleSide : THREE.FrontSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 }
-const FLOORS = new Set(['planks', 'tiles', 'stoneFloor']);
-const texMeters = (look) => TEX[look]?.[1] || 2;
+const texMeters = (look) => LOOKS[look]?.tile || CRAFTS[LOOKS[look]?.craft]?.tile || 2;
 
-/** A box whose texture keeps its real-world scale on every face. */
-function uvBox(w, h, d, meters) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const uv = g.attributes.uv;
-  const faces = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
-    const k = f * 4 + i;
-    uv.setXY(k, (uv.getX(k) * faces[f][0]) / meters, (uv.getY(k) * faces[f][1]) / meters);
-  }
-  return g;
+/** A wall's craft and color: the craft's own color until the player paints it. */
+export function wallLook(p) {
+  const W = WALL_MATS[p.mat] || WALL_MATS.plaster;
+  const color = !p.color || p.color === PIECES.wall.color ? W.color : p.color;
+  return { craft: W.craft, color };
 }
 
 // ---------- walls (with their doors and windows cut out) ----------
 export function drawWall(p, openings) {
   const g = new THREE.Group();
   const { height: H, thick: T } = BUILD.wall;
-  const look = p.mat === 'wood' ? 'wood' : p.mat || 'plaster';
-  const m = surface(look, p.color || '#ffffff');
-  const meters = texMeters(look);
+  const W = wallLook(p);
+  const m = craft(W.craft, W.color);
   const L = p.len + T; // ends overlap so corners close
   const seg = (x0, x1, y0, y1) => {
     if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
-    const mesh = add(g, uvBox(x1 - x0, y1 - y0, T, meters), m, (x0 + x1) / 2, (y0 + y1) / 2, 0);
+    const mesh = add(g, new THREE.BoxGeometry(x1 - x0, y1 - y0, T), m, (x0 + x1) / 2, (y0 + y1) / 2, 0);
     mesh.userData.wallPart = true;
   };
   const holes = openings
@@ -78,10 +84,9 @@ function drawDoor(p) {
   const w = PIECES.door.size[0], H = BUILD.door.height, T = BUILD.wall.thick + 0.04;
   for (const s of [-1, 1]) box(g, 0.08, H, T, mat.trim, (s * (w - 0.08)) / 2, H / 2, 0);
   box(g, w, 0.08, T, mat.trim, 0, H - 0.04, 0);
-  const leaf = box(g, w - 0.14, H - 0.1, 0.05, paint(p.color), 0, (H - 0.1) / 2, 0.02);
-  for (const y of [0.5, 1.35]) box(g, w - 0.4, 0.5, 0.02, paint(p.color, 0.5), 0, y, 0.055);
-  ball(g, 0.04, mat.metal, w / 2 - 0.18, 1.0, 0.07, 1);
-  void leaf;
+  box(g, w - 0.14, H - 0.1, 0.05, paint(p.color), 0, (H - 0.1) / 2, 0.02);
+  for (const y of [0.5, 1.35]) box(g, w - 0.4, 0.5, 0.02, paint(p.color), 0, y, 0.055);
+  ball(g, 0.045, mat.tentTrim, w / 2 - 0.18, 1.0, 0.07, 1);
   return g;
 }
 function drawWindow(p) {
@@ -274,23 +279,22 @@ export const DRAW = {
   // ---- nature (scale `s` lets a plot's first trees be big) ----
   tree(p) {
     const g = new THREE.Group();
-    const s = p.s || 1, c = paint(p.color, 0.9);
-    cyl(g, 0.12 * s, 0.18 * s, 1.6 * s, mat.trunk, 0, 0.8 * s, 0, 8);
-    ball(g, 1.0 * s, c, 0, 2.2 * s, 0, 2);
-    ball(g, 0.75 * s, c, 0.55 * s, 1.85 * s, 0.2 * s, 2);
-    ball(g, 0.7 * s, c, -0.45 * s, 2.0 * s, -0.3 * s, 2);
+    const s = p.s || 1, c = leafy(p.color);
+    cyl(g, 0.1 * s, 0.1 * s, 1.6 * s, mat.trunk, 0, 0.8 * s, 0, 10);
+    const b = ball(g, 1.1 * s, c, 0, 2.3 * s, 0, 3);
+    b.scale.set(1, 1.12, 1);
     return g;
   },
   pine(p) {
     const g = new THREE.Group();
-    const s = p.s || 1, c = paint(p.color, 0.9);
-    cyl(g, 0.1 * s, 0.14 * s, 1.2 * s, mat.trunk, 0, 0.6 * s, 0, 6);
-    for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry((1.2 - i * 0.3) * s, 1.4 * s, 9), c, 0, (1.4 + i * 0.75) * s, 0);
+    const s = p.s || 1, c = leafy(p.color);
+    cyl(g, 0.1 * s, 0.1 * s, 1.2 * s, mat.trunk, 0, 0.6 * s, 0, 10);
+    for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry((1.15 - i * 0.28) * s, 1.25 * s, 18), c, 0, (1.45 + i * 0.7) * s, 0);
     return g;
   },
   bush(p) {
     const g = new THREE.Group();
-    const s = p.s || 1, c = paint(p.color, 0.9);
+    const s = p.s || 1, c = leafy(p.color);
     const b = ball(g, 0.5 * s, c, 0, 0.35 * s, 0, 2);
     b.scale.y = 0.75;
     ball(g, 0.32 * s, c, 0.3 * s, 0.25 * s, 0.15 * s, 1);
@@ -299,7 +303,7 @@ export const DRAW = {
   rock(p) {
     const g = new THREE.Group();
     const s = p.s || 1;
-    const m = add(g, new THREE.DodecahedronGeometry(0.4 * s, 0), paint(p.color, 0.95), 0, 0.15 * s, 0);
+    const m = add(g, new THREE.DodecahedronGeometry(0.4 * s, 1), paint(p.color), 0, 0.12 * s, 0);
     m.rotation.set(0.6, 1.1, 0.3);
     m.scale.y = 0.6;
     return g;
@@ -308,15 +312,14 @@ export const DRAW = {
     const g = new THREE.Group();
     box(g, 2, 0.22, 1, mat.soil, 0, 0.11, 0);
     const r = rng(hash(p.id));
-    const colors = [paint(p.color, 0.8), ...mat.flowerColors.slice(0, 3)];
-    const geo = new THREE.IcosahedronGeometry(0.09, 1);
-    for (let i = 0; i < 34; i++) add(g, geo, colors[Math.floor(r() * colors.length)], (r() - 0.5) * 1.8, 0.3 + r() * 0.12, (r() - 0.5) * 0.8, { cast: false });
+    const colors = [craft('felt', p.color, { respond: 1.4, stir: 0.08 }), ...mat.flowerColors.slice(0, 3)];
+    for (let i = 0; i < 34; i++) buttonFlower(g, (r() - 0.5) * 1.8, (r() - 0.5) * 0.8, colors[Math.floor(r() * colors.length)], 0.3 + r() * 0.12, 0.2 + r() * 0.3);
     for (let i = 0; i < 10; i++) ball(g, 0.16, mat.leaf, (r() - 0.5) * 1.7, 0.27, (r() - 0.5) * 0.7, 1);
     return g;
   },
   hedge(p) {
     const g = new THREE.Group();
-    const c = paint(p.color, 1);
+    const c = craft('stitch', p.color, { respond: 0.6, stir: 0.05 });
     box(g, 2, 0.9, 0.6, c, 0, 0.45, 0);
     for (let i = 0; i < 4; i++) ball(g, 0.32, c, -0.75 + i * 0.5, 0.9, 0, 1);
     return g;
@@ -324,7 +327,7 @@ export const DRAW = {
   reeds(p) {
     const g = new THREE.Group();
     const r = rng(hash(p.id));
-    const c = paint(p.color, 0.9);
+    const c = leafy(p.color);
     for (let i = 0; i < 9; i++) {
       const h = 0.6 + r() * 0.5, x = (r() - 0.5) * 0.6, z = (r() - 0.5) * 0.6;
       cyl(g, 0.012, 0.018, h, c, x, h / 2, z, 4);
@@ -414,7 +417,7 @@ export function drawCells(list, look, layer, has) {
 
 // ---------- roofs: a hip roof over any room shape ----------
 /** `cells` is a Set of 'ix,iz' inside one room. Returns a mesh whose base sits at y = 0 (lift it to the wall top). */
-export function drawRoof(cells, color = '#ffffff') {
+export function drawRoof(cells, color = '#c9563c') {
   const c = BUILD.cell, { slope, maxRise, overhang } = BUILD.roof;
   // grow the room by the overhang
   let grown = new Set(cells);
@@ -459,14 +462,14 @@ export function drawRoof(cells, color = '#ffffff') {
     for (const [a, b, h] of tris) {
       const x = (ix + a) * c, z = (iz + b) * c;
       pos.push(x, h, z);
-      uv.push(x / 2, (z + h) / 2);
+      uv.push(x / 0.9, (z + h) / 0.9);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
-  const m = once(`roof|${color}`, () => M('roof', { map: tex('roof', 1), color, roughness: 0.85, side: THREE.DoubleSide }));
+  const m = craft('stitch', color, { side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(g, m);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -478,6 +481,7 @@ export function drawRoof(cells, color = '#ffffff') {
 /** A piece's group, ready to place. Doors and windows are drawn by their wall. */
 export function drawPiece(p, openings = []) {
   const def = PIECES[p.type];
+  fam = def?.craft || 'painted';
   const g = def.kind === 'wall' ? drawWall(p, openings) : (DRAW[p.type] || DRAW.rock)(p);
   return g;
 }

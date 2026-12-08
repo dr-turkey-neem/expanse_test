@@ -24,7 +24,9 @@ look.st.time = timeFromClock();
 look.build();
 new ResizeObserver(() => look.resize()).observe(viewport);
 
-const { fountain, colliders, tent } = buildBlock(scene);
+const { fountain, colliders, tent, halos } = buildBlock(scene);
+look.setHalos(halos);
+if (import.meta.env.DEV) window.__game = { renderer, scene, camera, look }; // for checking draws and frame time by hand
 
 // ---------- while you choose who you are, the camera drifts around the block ----------
 let previewing = true;
@@ -54,6 +56,7 @@ you.root.rotation.y = Math.PI;
 let builder = null; // the building tools (src/build/), made once the camera exists
 let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
 const others = new Map();
+if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
 function addOther(p) {
   if (others.has(p.id)) return updateOther(p);
@@ -207,6 +210,7 @@ const tmp = new THREE.Vector3();
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const v = new THREE.Vector3();
 let ema = 16, statT = 0;
+const everyone = []; // reused every frame
 
 hud.onTime((k) => look.setTime(k));
 hud.onPhone((on) => look.setPhone(on));
@@ -255,6 +259,11 @@ function frame() {
   } else if (camera.view?.enabled) camera.clearViewOffset();
 
   look.followShadow(controls.target, dist);
+  // wisps light what's near them, and plants they pass brighten and stir
+  everyone.length = 0;
+  everyone.push(you);
+  for (const a of others.values()) everyone.push(a);
+  look.step(everyone, controls.target, dt, t);
   look.setBlur(CAMERA.blur * smooth(CAMERA.blurFrom, CAMERA.blurTo, dist));
 
   // small life

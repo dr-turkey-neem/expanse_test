@@ -1,7 +1,10 @@
-// The wisp: everyone's first form. A floating glow with a face.
-// Its looks are choices (WISP_LOOKS); its numbers live in config.js (WISP).
+// The wisp: everyone's first form. A floating ball of glowing wool with bead eyes
+// (style board 02, look C). Its looks are choices (WISP_LOOKS); its numbers live in
+// config.js (WISP).
 import * as THREE from 'three';
 import { WISP } from '../config.js';
+import { tex } from '../world/textures.js';
+import { fxLevel } from '../world/lightfx.js';
 
 /** Every choice a wisp has, with the label the panel shows. The first of each is the default. */
 export const WISP_LOOKS = {
@@ -20,6 +23,8 @@ export function cleanLook(l) {
 
 const WHITE = new THREE.Color('#ffffff');
 const R = 0.36; // the glow's radius
+const WOOL = 0.72; // wool hides some of the glow: its fibers show
+const AURA = { size: 2.4, opacity: 0.6 };
 
 let dot;
 /** A soft round dot for sparkles. */
@@ -54,7 +59,8 @@ function onSurface(mesh, x, y, r = R - 0.006) {
   return mesh;
 }
 
-const INK = () => new THREE.MeshStandardMaterial({ color: '#1d1d1f', roughness: 0.3 });
+// glossy black beads, sewn on
+const INK = () => new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.12 });
 
 function buildEyes(float, kind) {
   const g = new THREE.Group();
@@ -150,9 +156,16 @@ export function buildWisp(f, a, look) {
   const float = new THREE.Group();
   float.position.y = WISP.float;
   f.body.add(float);
-  const core = add(float, new THREE.SphereGeometry(R, 28, 20), new THREE.MeshStandardMaterial({ color: glow, emissive: c, emissiveIntensity: G.core, roughness: 0.3 }));
+  // wool: felt fibers in the color and in the glow, so the light comes through the fibers
+  const core = add(float, new THREE.SphereGeometry(R, 28, 20), new THREE.MeshStandardMaterial({
+    color: glow, emissive: c, emissiveIntensity: G.core * WOOL, roughness: 1,
+    map: tex('felt', 2), emissiveMap: tex('felt', 2), bumpMap: tex('feltBump', 2), bumpScale: 2,
+  }));
   core.castShadow = true;
   const halo = add(float, new THREE.SphereGeometry(0.56, 24, 16), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: G.halo, depthWrite: false }));
+  // a soft light around it, stronger at dusk
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+  float.add(aura);
   let tail = null;
   if (look.trail === 'comet') {
     tail = add(float, new THREE.ConeGeometry(0.24, 0.9, 16), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.35, depthWrite: false }), 0, -0.05, -0.5);
@@ -174,7 +187,7 @@ export function buildWisp(f, a, look) {
     trail.group.add(trail.mesh);
     f.body.add(trail.group);
   }
-  f.parts = { float, core, halo, tail, sparks, eyes, hat, trail, G, glow, trailColor: c.clone().lerp(WHITE, 0.12), blinkIn: 1 + Math.random() * 3, blinkT: -1 };
+  f.parts = { float, core, halo, aura, tail, sparks, eyes, hat, trail, G, glow, trailColor: c.clone().lerp(WHITE, 0.12), blinkIn: 1 + Math.random() * 3, blinkT: -1 };
   f.height = 1.6;
 }
 
@@ -183,7 +196,7 @@ const smooth = (x) => x * x * (3 - 2 * x);
 /** Floats, leans, blinks and sparkles. `a` is the person (speed, move, seed, emote). */
 export function animateWisp(f, a, t, dt) {
   const P = f.parts;
-  const { float, core, halo, tail, sparks, eyes, hat, G } = P;
+  const { float, core, halo, aura, tail, sparks, eyes, hat, G } = P;
   const e = a.emote;
   const env = e ? Math.sin(Math.PI * Math.min(1, e.t / e.dur)) : 0;
   const bright = e?.k === 'brighten' ? smooth(env) : 0;
@@ -194,7 +207,11 @@ export function animateWisp(f, a, t, dt) {
     tail.scale.set(1, 1 + a.speed * 0.25, 1);
     tail.position.z = -0.5 - a.speed * 0.08;
   }
-  core.material.emissiveIntensity = G.core * (1 + bright * 1.6);
+  core.material.emissiveIntensity = G.core * WOOL * (1 + bright * 1.6);
+  const level = Math.min(1, fxLevel.wisp), pulse = 1 + Math.sin(t * 3 + a.seed) * 0.06;
+  aura.material.opacity = AURA.opacity * (0.35 + 0.65 * level) * (G.halo / 0.22) * (1 + bright * 0.6);
+  aura.scale.setScalar(AURA.size * G.haloSize * pulse * (0.8 + 0.2 * level) * (1 + bright * 0.4));
+  if (a.fx) a.fx.strength = 1 + bright;
   halo.scale.setScalar(G.haloSize * (1 + Math.sin(t * 3 + a.seed) * 0.06 + bright * 0.55));
   halo.material.opacity = G.halo * (1 + bright * 0.8);
   const spread = 0.55 * (1 + bright * 0.7);

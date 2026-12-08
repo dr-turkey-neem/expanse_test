@@ -4,11 +4,11 @@ import { rng } from './textures.js';
 import { CELL, HALF, SPACES, center, plots, tiers } from './layout.js';
 import {
   makeMaterials, mat, box, cyl, ground, tree, pine, bush, rock, flowers, bench, lampPost, sign, planter,
-  fountain, storefront, fortuneTent, newsKiosk, mergeStatic,
+  fountain, storefront, fortuneTent, newsKiosk, mergeStatic, makeHalos,
 } from './props.js';
 
 export function buildBlock(scene) {
-  makeMaterials(CELL);
+  makeMaterials();
   const root = new THREE.Group();
   scene.add(root);
   const r = rng(7);
@@ -20,7 +20,7 @@ export function buildBlock(scene) {
 
   for (const sp of SPACES) {
     const [cx, cz] = center(sp);
-    ground(root, S, S, sp.kind === 'plaza' ? mat.pavers : mat.grass, cx, cz);
+    ground(root, S, S, sp.kind === 'plaza' ? mat.pavers : sp.kind === 'edge' ? mat.edgeGrass : mat.grass, cx, cz);
     // curbs on all four sides; an opening toward every neighbour inside the block
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const inside = Math.abs(sp.gx + dx) <= 1 && Math.abs(sp.gz + dz) <= 1;
@@ -119,5 +119,6 @@ export function buildBlock(scene) {
   }
 
   mergeStatic(root);
-  return { root, fountain: fx, colliders, tent };
+  const halos = makeHalos(root);
+  return { root, fountain: fx, colliders, tent, halos };
 }

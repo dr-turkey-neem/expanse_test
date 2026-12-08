@@ -6,11 +6,13 @@ import { PIECES, PAINTS } from './catalog.js';
 import { axis, ck, cellOf } from './model.js';
 import { canBuildAt } from './rules.js';
 import { findRooms } from './rooms.js';
-import { drawPiece, drawCells, drawRoof, DRAW } from './draw.js';
+import { drawPiece, drawCells, drawRoof } from './draw.js';
+import { addLamp, removeLamp } from '../world/lightfx.js';
 import { sign } from '../world/props.js';
 import { center, plots } from '../world/layout.js';
 
 const CHUNK = 16; // cells per drawn chunk side
+const LAMP_Y = { floorLamp: 1.5, tableLamp: 0.36 }; // where a built lamp's light sits
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 
 export function createView(scene, world) {
@@ -43,6 +45,7 @@ export function createView(scene, world) {
   function removeObj(id) {
     const o = objs.get(id);
     if (!o) return;
+    if (o.lamp) removeLamp(o.lamp);
     dispose(o.g);
     objs.delete(id);
   }
@@ -62,9 +65,12 @@ export function createView(scene, world) {
     g.userData.pieceId = id;
     root.add(g);
     objs.set(id, { g, inner, p });
+    // built lamps light their room at dusk, like the plaza's
+    const lampY = LAMP_Y[p.type];
+    if (lampY) objs.get(id).lamp = addLamp(p.x, g.position.y + lampY, p.z, '#ffc878', p.type === 'floorLamp' ? 5 : 3.5, 'lamp');
     for (const o of openings) {
       removeObj(o.id);
-      const og = DRAW[o.type](o);
+      const og = drawPiece(o);
       og.position.x = o.t;
       og.userData.pieceId = o.id;
       inner.add(og);
