@@ -129,15 +129,15 @@ Interactions need to be sweet. The details that make it so, each tunable in one 
 
 ## Look
 
-**Not settled.** Day 1 used style board look C (soft-realistic, golden warmth); in the game it reads as too generic. Style round 2 explores more distinctive art directions, starting from what already works: the wisps. Until then the rules below stand.
+**Felt and clay** (style board 02, direction C). A handmade world where everything looks touchable: felt grass with fibers, stitched hedges and roofs, pressed-clay walls, wooden dowel trees, button flowers. Soft studio light with deep corner shading. Wisps are glowing balls of wool with bead eyes.
 
-Soft-realistic, between The Sims and SimCity, with the **warmth and rich color of style board look C (golden hour)**.
+- **A family of crafts, not one material.** Felt and clay set the rules (soft, handmade, slightly lumpy, visible fibers and fingerprints), but players can mix other craft materials inside them: cardboard, knitted wool, painted wood, paper, cork, fabric scraps, stickers. Each plot can have its own handmade character while the block still reads as one world. In spirit, a craft-box world like LittleBigPlanet's, never its look.
+- **The world answers.** A passing wisp's light falls on things, and nearby plants and surfaces brighten and stir as it goes by, then settle.
+- **Times of day:** a soft morning, the golden afternoon and a **golden dusk** with the lamps lit. They follow the player's own clock; a switch flips between them for testing.
+- **Miniature blur:** a little less than "light", and only when zoomed out.
+- **Long shadows** are the risk of low light while editing: the afternoon sun stays fairly high, and the close-up view softens shadows.
 
-- **Times of day:** two or three, all keeping that warmth: a soft warm morning, the golden afternoon, and an evening with the lamps lit. They follow the player's own clock, so someone visiting after work arrives in the evening. A switch lets us flip between them for testing.
-- **Miniature blur:** a little less than "light" on the board, and only when zoomed out.
-- **Long shadows** are the risk of golden light while editing: the afternoon sun stays a bit higher than on the board, and the close-up view softens shadows.
-
-Assets for the prototype: shapes and materials made in code, plus free (CC0) material and model sets where they fit the chosen look.
+Assets for the prototype: shapes and materials made in code (procedural felt, stitch, clay and wood textures), plus free (CC0) material sets where they fit.
 
 ---
 
@@ -155,14 +155,14 @@ Assets for the prototype: shapes and materials made in code, plus free (CC0) mat
 
 | Day | Done when |
 |---|---|
-| 1 | The block exists; you walk in it on phone and desktop; two browsers see each other move |
-| 2 | Claim a plot; place, rotate and remove furniture; it's still there after a reload |
-| 3 | Walls, doors, windows, floors, ground paint, materials; the cutaway works |
-| 4 | Wisp customization and body unlocks; the personal catalog shelf; shared-edge rules |
-| 5 | Plaza: the shop and the fortune teller; coins; tier 1–3 expansion |
-| 6–7 | Times of day, sounds, feel tuning, the reading corner, a friends-and-family test |
+| Sat 5 | The block exists; you walk in it on phone and desktop; two browsers see each other move ✓ |
+| Sat 5 | Claim a plot; walls, doors, windows, floors, furniture, ground paint; it's still there after a reload ✓ |
+| Sat 5 | Everyone arrives as a wisp; the You panel; bodies unlock with (stand-in) coins; emotes ✓ |
+| Tue 8 – Wed 9 | Felt and clay in the game, with the world answering and golden dusk · the fortune teller · coins kept by the server, earned and spent on tiers and bodies |
+| Wed 9 – Thu 10 | Everything merged and tested together; a public link; a four-person test with friends |
+| Fri 11 | Demo |
 
-If time runs short, cut from the bottom: the reading corner, then the second plaza place, then the third kind, then sounds. Never cut multiplayer or saving: without them we're not testing the idea.
+If time runs short, cut in this order: sounds, the reading corner, the newsstand, the minigame. Never cut multiplayer or saving: without them we're not testing the idea.
 
 **Done means:** you send a link; four people end up in one block; each claims a plot, builds something, opens tier 1 and meets the others in the plaza; it's all still there the next day.
 
