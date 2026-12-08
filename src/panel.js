@@ -2,7 +2,7 @@
 // Every choice shows at once on you in the world; the panel only picks.
 import { KINDS, COLORS } from './people/kinds.js';
 import { WISP_LOOKS } from './people/wisp.js';
-import { BODIES, WALLET, WISP } from './config.js';
+import { BODIES, COINS, WISP } from './config.js';
 import { wallet } from './wallet.js';
 import { ownsForm } from './profile.js';
 
@@ -105,9 +105,8 @@ export function createPanel({ me, onChange, onOpen, onClose }) {
   name.onchange = () => onChange({ name: name.value });
   name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
   $('#p-done').onclick = () => close();
-  $('#p-dev').textContent = `+${WALLET.devGift} coins`;
-  $('#p-dev').onclick = () => wallet.earn(WALLET.devGift, 'dev button');
-  $('#p-standin').hidden = !wallet.standIn;
+  $('#p-dev').textContent = `+${COINS.devGift} coins`;
+  $('#p-dev').onclick = () => wallet.earn();
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
   wallet.onChange(render);
 
@@ -118,12 +117,12 @@ export function createPanel({ me, onChange, onOpen, onClose }) {
       onChange({ kind: k }, 'switch');
       return;
     }
-    const r = await wallet.buy(`body:${k}`, BODIES[k]);
+    const r = await wallet.buy(`body:${k}`);
     if (!r.ok) {
       btn.classList.remove('nope');
       void btn.offsetWidth; // restart the shake
       btn.classList.add('nope');
-      say(`${r.need} more coins to grow a ${KINDS[k].label.toLowerCase()} body.`);
+      say(r.need ? `${r.need} more coin${r.need === 1 ? '' : 's'} to grow a ${KINDS[k].label.toLowerCase()} body. Hang out with people, or have them over.` : r.msg);
       return;
     }
     busyUntil = performance.now() + WISP.morph.unlock * 1000;

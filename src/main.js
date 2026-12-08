@@ -8,7 +8,7 @@ import { connect } from './net.js';
 import { askWhoYouAre, hud } from './hud.js';
 import { createBuilder } from './build/index.js';
 import { createPanel } from './panel.js';
-import { saveProfile, cleanProfile } from './profile.js';
+import { saveProfile, cleanProfile, ownsForm } from './profile.js';
 import { wallet } from './wallet.js';
 
 const viewport = document.getElementById('viewport');
@@ -95,9 +95,10 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => builder?.onMessage(m),
+    message: (m) => wallet.onMessage(m) || builder?.onMessage(m),
   },
 );
+wallet.connect(net);
 hud.setRoom(net.room);
 if (import.meta.env.DEV) window.expanse = { you, others, me }; // for poking around in the console while developing
 
@@ -123,16 +124,17 @@ builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you 
 let zoomBack = null; // the distance to return to when the panel closes
 const shift = { x: 0, y: 0, gx: 0, gy: 0 }; // pixels the view slides so you stay clear of the panel
 let helloTimer;
+function changeMe(patch, how) {
+  Object.assign(me, cleanProfile({ ...me, ...patch }));
+  if (!testAs) saveProfile(me); // a ?as= test player never overwrites your real profile
+  dressPerson(you, me, how);
+  panel.render();
+  clearTimeout(helloTimer);
+  helloTimer = setTimeout(net.rehello, 120); // everyone else sees the change too
+}
 const panel = createPanel({
   me,
-  onChange(patch, how) {
-    Object.assign(me, cleanProfile({ ...me, ...patch }));
-    if (!testAs) saveProfile(me); // a ?as= test player never overwrites your real profile
-    dressPerson(you, me, how);
-    panel.render();
-    clearTimeout(helloTimer);
-    helloTimer = setTimeout(net.rehello, 120); // everyone else sees the change too
-  },
+  onChange: changeMe,
   onOpen(el) {
     zoomBack = camera.position.distanceTo(controls.target);
     zoomGoal = Math.min(zoomBack, CAMERA.panelZoom);
@@ -147,7 +149,21 @@ const panel = createPanel({
   },
 });
 hud.setCoins(wallet.balance());
-wallet.onChange(() => hud.setCoins(wallet.balance()));
+wallet.onChange(() => {
+  hud.setCoins(wallet.balance());
+  if (!ownsForm(me.kind)) changeMe({ kind: 'wisp' }, 'switch'); // the ledger says this body isn't yours
+});
+
+// ---------- the coin moment: a little "+2" rises from you ----------
+const pops = [];
+const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', dev: 'a gift' };
+wallet.onEarn((n, why) => {
+  const el = document.createElement('div');
+  el.className = 'coinpop';
+  el.innerHTML = `<b><i class="coin"></i>+${n}</b>${WHY[why] ? `<small>${WHY[why]}</small>` : ''}`;
+  labels.append(el);
+  pops.push({ el, t: performance.now() });
+});
 hud.onEmote((k) => { emote(you, k); net.emote(k); });
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
@@ -255,6 +271,15 @@ function frame() {
     const vis = tmp.z < 1 && dist < 110;
     a.label.style.display = vis ? '' : 'none';
     if (vis) a.label.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * h}px) translate(-50%, -100%)`;
+  }
+
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i], age = (performance.now() - p.t) / 1600;
+    if (age >= 1) { p.el.remove(); pops.splice(i, 1); continue; }
+    tmp.copy(you.root.position).setY(you.height + 0.6).project(camera);
+    const rise = 18 + 46 * (1 - (1 - age) ** 2);
+    p.el.style.opacity = age < 0.12 ? age / 0.12 : age > 0.7 ? (1 - age) / 0.3 : 1;
+    p.el.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * h - rise}px) translate(-50%, -100%) scale(${age < 0.12 ? 0.6 + age * 3.4 : 1})`;
   }
 
   look.render(dt);

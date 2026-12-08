@@ -39,7 +39,7 @@ export function askWhoYouAre() {
 
 export const EMOTES = { bounce: 'Bounce', spin: 'Spin', wave: 'Wave', brighten: 'Brighten' };
 
-let zoomCb, timeCb, phoneCb, meCb, emoteCb;
+let zoomCb, timeCb, phoneCb, meCb, emoteCb, coinAnim;
 export const hud = {
   onZoom(f) { zoomCb = f; },
   onTime(f) { timeCb = f; },
@@ -82,7 +82,20 @@ export const hud = {
     });
     $('#hud').hidden = false;
   },
-  setCoins(n) { $('#coins-n').textContent = n; },
+  /** The coin count ticks up (or down) to `n`; a gain makes the chip hop. */
+  setCoins(n) {
+    const el = $('#coins-n'), chip = $('#coins');
+    const from = +el.textContent || 0;
+    cancelAnimationFrame(coinAnim);
+    if (n > from) { chip.classList.remove('hop'); void chip.offsetWidth; chip.classList.add('hop'); }
+    const t0 = performance.now(), ms = Math.min(900, 120 + Math.abs(n - from) * 60);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / ms);
+      el.textContent = Math.round(from + (n - from) * (1 - (1 - k) ** 3));
+      if (k < 1) coinAnim = requestAnimationFrame(step);
+    };
+    coinAnim = requestAnimationFrame(step);
+  },
   setCount(n) { $('#count').textContent = n === 1 ? 'Just you here' : `${n} here`; },
   setStatus(s) { $('#status').textContent = s === 'online' ? '' : ' · reconnecting…'; },
   setRoom(r) { $('#room').textContent = r; },

@@ -11,6 +11,15 @@ const CSS = `
   background:#245e50;color:#fff!important;border:0;border-radius:24px;padding:11px 26px;font-weight:700!important;font-size:16px!important;box-shadow:0 4px 16px #0003;letter-spacing:.01em}
 @media (max-width:640px){.bx-main{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}} /* the bottom bar wraps to two rows on phones */
 .bx-main.claim{background:#e0a43c;color:#2b1d05!important}
+.bx-buy{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 106px);pointer-events:auto;white-space:nowrap;
+  display:flex;flex-direction:column;align-items:center;gap:1px;background:#e0a43c;color:#2b1d05!important;border:0;border-radius:22px;padding:8px 20px;font-weight:700!important;font-size:15px!important;box-shadow:0 4px 16px #0003}
+.bx-buy small{font-size:12px;font-weight:600;opacity:.8}
+.bx-buy.short{background:#fffef9f2;color:#5c4a24!important;box-shadow:0 2px 10px #0002,inset 0 0 0 1.5px #e0a43c}
+.bx-buy.busy{opacity:.6}
+.bx-buy:active{transform:translateX(-50%) scale(.96)}
+.bx-buy.nope{animation:bxnope .4s}
+@keyframes bxnope{0%,100%{translate:0}20%{translate:-6px}40%{translate:6px}60%{translate:-4px}80%{translate:3px}}
+@media (max-width:640px){.bx-buy{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 150px)}}
 .bx-main:active{transform:translateX(-50%) scale(.96)}
 .bx-top{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}
 .bx-top button{background:#fffef9eb;border:1px solid #0000001a;border-radius:20px;padding:8px 14px;font-weight:650;font-size:14px;backdrop-filter:blur(8px);min-width:44px}
@@ -53,6 +62,7 @@ export function createUI(on) {
   el.id = 'bx';
   el.innerHTML = `
     <button class="bx-main" hidden></button>
+    <button class="bx-buy" hidden></button>
     <div class="bx-top" hidden>
       <button class="undo" title="Undo (⌘Z)" aria-label="Undo">↶</button>
       <button class="redo" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button>
@@ -67,8 +77,10 @@ export function createUI(on) {
   document.body.append(el);
   const $ = (s) => el.querySelector(s);
   const main = $('.bx-main'), top = $('.bx-top'), tray = $('.bx-tray'), tabs = $('.bx-tabs'), items = $('.bx-items'), row = $('.bx-row'), hint = $('.bx-hint');
-  let mainAction = null;
+  let mainAction = null, buyAction = null;
   main.onclick = () => mainAction?.();
+  const buy = $('.bx-buy');
+  buy.onclick = () => buyAction?.();
   $('.undo').onclick = on.undo;
   $('.redo').onclick = on.redo;
   $('.done').onclick = on.done;
@@ -90,7 +102,7 @@ export function createUI(on) {
   turn.onclick = on.turn;
   tabs.append(turn);
   // keep page gestures out of the tools
-  for (const n of [tray, top, row, main]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
+  for (const n of [tray, top, row, main, buy]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   return {
     tray,
@@ -100,6 +112,16 @@ export function createUI(on) {
       main.classList.toggle('claim', claim);
       mainAction = action;
     },
+    /** The next tier's price, and how many coins you're short: `offer` = { n, price, need } or null. */
+    setBuy(offer, busy, action) {
+      buy.hidden = !offer;
+      buyAction = action;
+      if (!offer) return;
+      buy.classList.toggle('short', offer.need > 0);
+      buy.classList.toggle('busy', !!busy);
+      buy.innerHTML = `<span>Open tier ${offer.n} · <i class="coin"></i>${offer.price}</span>${offer.need > 0 ? `<small>${offer.need} more coin${offer.need === 1 ? '' : 's'} to go</small>` : ''}`;
+    },
+    shakeBuy() { buy.classList.remove('nope'); void buy.offsetWidth; buy.classList.add('nope'); },
     setMode(active) {
       document.body.classList.toggle('building', active);
       top.hidden = !active;

@@ -15,3 +15,10 @@ Dated log. Add a line whenever the spec changes.
 - **2026-12-05** · Style isn't settled: day 1's look reads as too generic. Style round 2 explores distinctive art directions on a new board.
 - **2026-12-05** · Work runs in parallel build sessions (building; wisp and bodies; style round 2), each on its own branch with a PR; the first thread coordinates, merges need Jose's OK. The fortune teller follows in the next wave. Sessions go easy on the laptop: one dev server each, on its own port, stopped when done.
 - **2026-12-08** · Style board 02 picks: **C · Felt and clay**, open to other craft materials within its rules (cardboard, knit, painted wood, paper, stickers), so plots can differ while the block stays one world. Wisps' light: **the world answers** (plants and surfaces brighten as a wisp passes). Evening: **golden dusk**. The spec's "Look" section is rewritten to match.
+- **2026-12-08** · Coins are real: the block's server keeps each player's balance and what they've bought (Durable Object storage, so it survives reloads and restarts) and refuses anything you can't afford, saying how many coins you're short. Earning, all in `src/config.js` (`COINS`):
+  - **Hanging out:** within 10 m of someone else, +2 every 30 s, up to 30 an hour.
+  - **Visitors:** someone else on your plot (or your open tiers) pays you +2 every 20 s, up to 20 per visitor an hour, whether or not you're online.
+  - **Plaza places:** pay through `Block.pay(pid, amount, why)`; a tarot reading is 3.
+  - Spending: tiers 10 / 100 / 1000 in order, bodies toy 50 / grown-up 150. The dev "+50 coins" button goes through the server too.
+  - Why these numbers: in a 30-minute test with four people everyone opens tier 1 within a few minutes and whoever gets visited most can grow a toy body. Being social pays at most ~90 coins an hour, so tier 2 takes an evening and tier 3 stays aspirational. The caps keep friends from farming each other by standing still together.
+  - Bodies bought with the old in-browser stand-in wallet don't carry over.

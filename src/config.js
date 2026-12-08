@@ -74,10 +74,17 @@ export const BODIES = {
   grownup: 150,
 };
 
-// STAND-IN wallet (src/wallet.js) until the block's server keeps a real ledger.
-export const WALLET = {
+// Coins: the block's server keeps every player's balance (server/index.js). Prices live above
+// (BLOCK.tierPrices, BODIES); this is how coins come in. Tuned so that in a 30-minute test with four
+// people everyone can open tier 1 and someone can grow a toy body; tier 3 stays a long way off.
+// Caps keep a few friends from farming each other: at most ~90 coins an hour from being social.
+export const COINS = {
   start: 0, // coins a new player has
-  devGift: 50, // what the dev "+coins" button gives
+  devGift: 50, // what the dev "+coins" button gives (it goes through the server too)
+  tick: 5, // seconds between the server's looks at who is where
+  hangout: { near: 10, every: 30, pay: 2, perHour: 30 }, // within `near` m of someone else: +2 every 30 s, up to 30 an hour
+  visit: { every: 20, pay: 2, perVisitorPerHour: 20 }, // someone else on your plot (or your open tiers): you get +2 every 20 s, up to 20 per visitor an hour
+  places: { reading: 3 }, // plaza places pay through Block.pay(pid, amount, why)
 };
 
 export const WISP = {

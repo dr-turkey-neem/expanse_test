@@ -2,16 +2,18 @@
 // Everything you do becomes ops (model.js) that apply here at once, go to the room,
 // and come back to everyone else. The room checks the same rules (rules.js).
 import * as THREE from 'three';
-import { BUILD } from '../config.js';
+import { BUILD, BLOCK } from '../config.js';
 import { PIECES, PAINTS, WALL_MATS, TRAY } from './catalog.js';
 import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck } from './model.js';
-import { canEdit, canPlace, canPaint, openingFits, snap } from './rules.js';
+import { canEdit, canPlace, canPaint, openingFits, snap, zoneAt } from './rules.js';
 import { roomAt } from './rooms.js';
 import { createView } from './view.js';
 import { drawPiece, DRAW, drawCells } from './draw.js';
 import { createUI } from './ui.js';
 import { tex } from '../world/textures.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
+import { wallet } from '../wallet.js';
+import { toast } from '../panel.js';
 
 const STEP = Math.PI / 4;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
@@ -128,6 +130,36 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (key === mainKey) return;
     mainKey = key;
     ui.setMain(label, action, claim);
+  }
+
+  // ---------- the next tier: one tap to buy it, while you stand on your own land ----------
+  let buyKey = '', buying = false;
+  function refreshBuy() {
+    const mine = myPlot();
+    let key = 'none', offer = null;
+    if (ready && !active && mine) {
+      const zn = zoneAt(you.root.position.x, you.root.position.z);
+      const n = world.plots[mine].tiers.findIndex((t) => !t) + 1;
+      if (n > 0 && (zn?.kind === 'plot' || zn?.kind === 'tier') && zn.plot === mine) {
+        const price = BLOCK.tierPrices[n - 1];
+        offer = { n, price, need: Math.max(0, price - wallet.balance()) };
+        key = `${n}:${offer.need}:${buying}`;
+      }
+    }
+    if (key === buyKey) return;
+    buyKey = key;
+    ui.setBuy(offer, buying, offer && (() => buyTier(mine, offer.n)));
+  }
+  async function buyTier(plot, n) {
+    if (buying) return;
+    buying = true;
+    const r = await wallet.openTier(plot, n);
+    buying = false;
+    if (r.ok) toast(`Tier ${n} is yours. Press Build to grow into it.`);
+    else {
+      ui.shakeBuy();
+      toast(r.need ? `${r.need} more coin${r.need === 1 ? '' : 's'} for tier ${n}. Hang out with people, or have them over.` : r.msg);
+    }
   }
 
   // ---------- entering and leaving build mode ----------
@@ -898,9 +930,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   renderer.domElement.addEventListener('wheel', () => { glide = null; back = null; }, { passive: true });
   renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) glide = back = null; }, { passive: true });
 
-  // for testing until coins exist: expanse.openTier(1)
+  // for testing: await expanse.openTier(1) (pays, if you can)
   window.expanse = Object.assign(window.expanse || {}, {
-    openTier: (n) => myPlot() && net.send({ t: 'tier', plot: myPlot(), n }),
+    openTier: (n) => (myPlot() ? wallet.openTier(myPlot(), n) : Promise.resolve({ ok: false, msg: 'no plot' })),
+    wallet,
     /** Where a world point is on screen (for testing). */
     screen(x, z, y = 0) {
       const v = new THREE.Vector3(x, y, z).project(camera), r = renderer.domElement.getBoundingClientRect();
@@ -912,6 +945,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   // ---------- every frame ----------
   function update(dt, t, dist) {
     if (!active) refreshMain();
+    refreshBuy();
     // the build camera glides in, then is yours to pan, turn and zoom
     if (glide) {
       const k = 1 - Math.exp(-dt * BUILD.camera.glide);
