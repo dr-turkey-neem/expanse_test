@@ -1,10 +1,13 @@
 // One block = one room (a Durable Object). It relays who is here and where they are,
 // and keeps the block itself: who owns which plot, every placed piece, the painted ground.
 // Every change is checked against the same build rules the page uses (src/build/rules.js).
+// It also keeps the coins: every player's balance and what they've bought, paid out for being
+// social and spent on land and bodies (amounts and rates in src/config.js, COINS).
 import { Server, routePartykitRequest } from 'partyserver';
 import { emptyWorld, applyOp, cleanPiece, cleanCells, packWorld, seedPieces, ck } from '../src/build/model.js';
-import { canEdit, canPlace, canPaint } from '../src/build/rules.js';
+import { canEdit, canPlace, canPaint, zoneAt } from '../src/build/rules.js';
 import { PIECES } from '../src/build/catalog.js';
+import { BLOCK, BODIES, COINS } from '../src/config.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -36,6 +39,9 @@ export class Block extends Server {
       const layer = k.split(':')[1];
       for (const [cell, code] of Object.entries(chunk)) this.world.cells[layer]?.set(cell, code);
     }
+    this.wallets = new Map(); // pid → { coins, owned, hour, hang, visits }
+    for (const [k, w] of await s.list({ prefix: 'w:' })) this.wallets.set(k.slice(2), w);
+    this.acc = new Map(); // pid → seconds toward the next payout; kept in memory only (a restart loses a few seconds)
     if (!(await s.get('seeded'))) {
       const seeds = seedPieces();
       for (const p of seeds) this.world.pieces.set(p.id, p);
@@ -67,22 +73,30 @@ export class Block extends Server {
     const pid = conn.state?.pid;
     if (!pid) return;
     if (m.t === 'claim') return this.claim(conn, pid, m.plot);
-    if (m.t === 'tier') return this.openTier(pid, m.plot, +m.n);
+    if (m.t === 'tier') return this.openTier(conn, pid, m.plot, +m.n, m.req);
+    if (m.t === 'buy') return this.buy(conn, pid, m.item, m.req);
+    if (m.t === 'gift') return this.pay(pid, COINS.devGift, 'dev'); // the dev "+coins" button
     if (m.t === 'ops' && Array.isArray(m.ops)) return this.ops(conn, pid, m.ops.slice(0, 500));
   }
 
   async hello(conn, m) {
     const key = typeof m.key === 'string' && m.key.length >= 6 ? m.key.slice(0, 80) : `conn:${conn.id}`;
     const first = !conn.state?.pid;
+    const pid = conn.state?.pid || (await publicId(key));
+    const w = this.wallet(pid);
     const state = {
       name: clean(m.name, 24) || 'Someone',
-      kind: KINDS.has(m.kind) ? m.kind : 'wisp',
+      kind: KINDS.has(m.kind) && (m.kind === 'wisp' || w.owned.includes(`body:${m.kind}`)) ? m.kind : 'wisp', // a body is yours once bought
       look: cleanLook(m.look),
       color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#2f7d6d',
       x: +m.x || 0, z: +m.z || 0, h: +m.h || 0,
-      pid: conn.state?.pid || (await publicId(key)),
+      pid,
     };
     conn.setState(state);
+    if (first) {
+      this.sendCoins(pid, {}, conn);
+      if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
+    }
     this.broadcast(JSON.stringify({ t: 'join', p: { id: conn.id, ...state } }), [conn.id]);
     if (first) conn.send(JSON.stringify({ t: 'world', you: state.pid, world: packWorld(this.world) }));
     // your plot's sign follows your name
@@ -104,13 +118,141 @@ export class Block extends Server {
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
   }
 
-  /** Opens an expansion tier. Coins come later (day 5): check and spend them here. */
-  async openTier(pid, id, n) {
+  /** Opens the next expansion tier of your plot, in order, if you can pay for it. */
+  async openTier(conn, pid, id, n, req) {
+    const reply = (r) => conn.send(JSON.stringify({ t: 'reply', req, ...r }));
     const pl = this.world.plots[id];
-    if (!pl || pl.owner !== pid || !(n >= 1 && n <= 3) || (n > 1 && !pl.tiers[n - 2])) return;
+    if (!pl || pl.owner !== pid) return reply({ ok: false, msg: "That isn't your plot." });
+    if (!(n >= 1 && n <= BLOCK.tierPrices.length)) return reply({ ok: false, msg: 'There is no such tier.' });
+    if (pl.tiers[n - 1]) return reply({ ok: true });
+    if (n > 1 && !pl.tiers[n - 2]) return reply({ ok: false, msg: `Open tier ${n - 1} first.` });
+    const price = BLOCK.tierPrices[n - 1];
+    const r = this.take(pid, price);
+    if (!r.ok) return reply(r);
     pl.tiers[n - 1] = 1;
-    await this.savePlots();
+    await Promise.all([this.saveWallets([pid], { spent: price, why: `tier ${n}` }), this.savePlots()]);
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
+    reply({ ok: true });
+  }
+
+  // ---------- coins ----------
+
+  /** A player's ledger entry (made on first sight); the hourly caps start over each clock hour. */
+  wallet(pid) {
+    let w = this.wallets.get(pid);
+    if (!w) this.wallets.set(pid, (w = { coins: COINS.start, owned: [], hour: 0, hang: 0, visits: {} }));
+    const hour = Math.floor(Date.now() / 3600e3);
+    if (w.hour !== hour) Object.assign(w, { hour, hang: 0, visits: {} });
+    return w;
+  }
+
+  /** Takes coins if they're there, without saving: { ok: true } or { ok: false, need, msg }. */
+  take(pid, amount) {
+    const n = Math.max(0, Math.floor(+amount || 0));
+    const w = this.wallet(pid);
+    if (w.coins < n) return { ok: false, need: n - w.coins, msg: `You need ${n - w.coins} more coin${n - w.coins === 1 ? '' : 's'}.` };
+    w.coins -= n;
+    return { ok: true };
+  }
+
+  /** Gives a player coins, online or not, and tells them. Plaza places call `this.pay?.(pid, 3, 'reading')`. Returns the new balance. */
+  async pay(pid, amount, why = '') {
+    const n = Math.floor(+amount || 0);
+    if (!pid || !(n > 0)) return pid ? this.wallet(pid).coins : 0;
+    this.wallet(pid).coins += n;
+    await this.saveWallets([pid], { got: n, why: String(why).slice(0, 24) });
+    return this.wallets.get(pid).coins;
+  }
+
+  /** Spends a player's coins if they have enough: { ok: true, coins } or { ok: false, need, msg } (nothing taken). */
+  async spend(pid, amount, why = '') {
+    const r = this.take(pid, amount);
+    if (!r.ok) return r;
+    await this.saveWallets([pid], { spent: Math.floor(+amount || 0), why: String(why).slice(0, 24) });
+    return { ok: true, coins: this.wallets.get(pid).coins };
+  }
+
+  /** Buys something you keep: today a body ('body:toy', 'body:grownup'). */
+  async buy(conn, pid, item, req) {
+    const reply = (r) => conn.send(JSON.stringify({ t: 'reply', req, ...r }));
+    const kind = typeof item === 'string' && item.startsWith('body:') ? item.slice(5) : '';
+    if (!Object.hasOwn(BODIES, kind)) return reply({ ok: false, msg: "That isn't for sale." });
+    const w = this.wallet(pid);
+    if (w.owned.includes(item)) return reply({ ok: true });
+    const r = this.take(pid, BODIES[kind]);
+    if (!r.ok) return reply(r);
+    w.owned.push(item);
+    await this.saveWallets([pid], { spent: BODIES[kind], why: item });
+    reply({ ok: true });
+  }
+
+  /** Stores these players' ledgers and tells each of their open tabs. `extra` rides along ({ got, why } plays the coin moment). */
+  async saveWallets(pids, extra = {}) {
+    for (const pid of pids) this.sendCoins(pid, typeof extra === 'function' ? extra(pid) : extra);
+    await this.ctx.storage.put(Object.fromEntries(pids.map((pid) => [`w:${pid}`, this.wallets.get(pid)])));
+  }
+
+  sendCoins(pid, extra = {}, only) {
+    const w = this.wallet(pid);
+    const msg = JSON.stringify({ t: 'coins', coins: w.coins, owned: w.owned, ...extra });
+    if (only) return only.send(msg);
+    for (const c of this.getConnections()) if (c.state?.pid === pid) c.send(msg);
+  }
+
+  /** Every few seconds while anyone is here: pay for hanging out and for visitors. Stops when the block is empty. */
+  async onAlarm() {
+    const here = new Map(); // pid → where they are; two tabs of one player count once
+    for (const c of this.getConnections()) if (c.state?.pid && !here.has(c.state.pid)) here.set(c.state.pid, c.state);
+    if (!here.size) return;
+    await this.earn(here, COINS.tick);
+    await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
+  }
+
+  async earn(here, dt) {
+    const { hangout: H, visit: V } = COINS;
+    const got = new Map(); // pid → { n, why }
+    const give = (pid, n, why) => {
+      if (n <= 0) return;
+      this.wallet(pid).coins += n;
+      const g = got.get(pid) || { n: 0, why };
+      g.n += n;
+      got.set(pid, g);
+    };
+    const acc = (pid) => {
+      let a = this.acc.get(pid);
+      if (!a) this.acc.set(pid, (a = { hang: 0, visit: new Map() }));
+      return a;
+    };
+    for (const [pid, p] of here) {
+      // hanging out: near anyone else
+      let near = false;
+      for (const [q, o] of here) if (q !== pid && Math.hypot(o.x - p.x, o.z - p.z) <= H.near) { near = true; break; }
+      if (near) {
+        const a = acc(pid);
+        a.hang += dt;
+        if (a.hang >= H.every) {
+          a.hang -= H.every;
+          const w = this.wallet(pid);
+          const n = Math.min(H.pay, H.perHour - w.hang);
+          if (n > 0) { w.hang += n; give(pid, n, 'hangout'); }
+        }
+      }
+      // visiting: standing on someone else's plot, or one of its open tiers, pays its owner
+      const zn = zoneAt(p.x, p.z);
+      const pl = zn && (zn.kind === 'plot' || zn.kind === 'tier') ? this.world.plots[zn.plot] : null;
+      const owner = pl && (zn.kind === 'plot' || pl.tiers[zn.n - 1]) ? pl.owner : null;
+      if (owner && owner !== pid) {
+        const v = acc(owner).visit;
+        const s = (v.get(pid) || 0) + dt;
+        v.set(pid, s >= V.every ? s - V.every : s);
+        if (s >= V.every) {
+          const w = this.wallet(owner);
+          const n = Math.min(V.pay, V.perVisitorPerHour - (w.visits[pid] || 0));
+          if (n > 0) { w.visits[pid] = (w.visits[pid] || 0) + n; give(owner, n, 'visitor'); }
+        }
+      }
+    }
+    if (got.size) await this.saveWallets([...got.keys()], (pid) => ({ got: got.get(pid).n, why: got.get(pid).why }));
   }
 
   savePlots() { return this.ctx.storage.put('plots', this.world.plots); }

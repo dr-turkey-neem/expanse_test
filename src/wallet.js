@@ -1,52 +1,68 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// STAND-IN WALLET. Coins and purchases live in this browser only (localStorage),
-// and the dev "+coins" button hands them out. When the block's server keeps a real
-// ledger, replace this file with one that talks to it, keeping the same interface:
+// Your coins. The block's server keeps the ledger (server/index.js); this is a thin client of it.
 //
-//   wallet.balance()          → number of coins
-//   wallet.owns(id)           → true if bought ('body:toy', later 'land:tier1', …)
-//   await wallet.buy(id, price) → { ok: true } or { ok: false, need: coinsShort }
-//   await wallet.earn(amount, why) → new balance (only the dev button, for now)
-//   wallet.onChange(fn)       → calls fn() after any change; returns an unsubscribe
-//   wallet.standIn            → true here; false in the real one
+//   wallet.balance()               → number of coins (the server's last word)
+//   wallet.owns(id)                → true if bought ('body:toy', 'body:grownup')
+//   await wallet.buy(id)           → { ok: true } or { ok: false, need, msg }
+//   await wallet.openTier(plot, n) → the same, for an expansion tier
+//   wallet.earn()                  → the dev "+coins" button: asks the server for a gift
+//   wallet.onChange(fn)            → fn() after any change; returns an unsubscribe
+//   wallet.onEarn(fn)              → fn(amount, why) when coins come in: the little coin moment
+//   wallet.ready                   → true once the server has told us
+//
+// What you owned last time is remembered in this browser, so a body you grew is there before the
+// server answers; the server's word replaces it as soon as it arrives.
 // ─────────────────────────────────────────────────────────────────────────────
-import { WALLET } from './config.js';
+const as = new URLSearchParams(location.search).get('as'); // ?as=name test players keep their own
+const KEY = as ? `expanse.coins:as-${as.toLowerCase()}` : 'expanse.coins'; // not the old stand-in's 'expanse.wallet'
+const listeners = new Set(), earners = new Set();
+const pending = new Map();
+let net = null, seq = 0;
 
-const KEY = 'expanse.wallet';
-const listeners = new Set();
+let state = { coins: 0, owned: [] };
+try {
+  const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (s && Number.isFinite(s.coins) && Array.isArray(s.owned)) state = s;
+} catch {}
 
-function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && Number.isFinite(s.coins) && Array.isArray(s.owned)) return s;
-  } catch {}
-  return { coins: WALLET.start, owned: [] };
+const changed = () => { for (const f of listeners) f(); };
+
+function ask(m) {
+  if (!net) return Promise.resolve({ ok: false, msg: 'Not connected yet.' });
+  const req = ++seq;
+  return new Promise((resolve) => {
+    pending.set(req, resolve);
+    net.send({ ...m, req });
+    setTimeout(() => { if (pending.delete(req)) resolve({ ok: false, msg: 'The block didn’t answer. Try again.' }); }, 8000);
+  });
 }
-let state = load();
-
-function save() {
-  localStorage.setItem(KEY, JSON.stringify(state));
-  for (const f of listeners) f();
-}
-
-// another tab of the same browser spent or earned: stay in step
-addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); for (const f of listeners) f(); } });
 
 export const wallet = {
-  standIn: true,
+  standIn: false,
+  ready: false,
   balance: () => state.coins,
   owns: (id) => state.owned.includes(id),
-  async buy(id, price) {
-    if (state.owned.includes(id)) return { ok: true };
-    if (state.coins < price) return { ok: false, need: price - state.coins };
-    state = { coins: state.coins - price, owned: [...state.owned, id] };
-    save();
-    return { ok: true };
-  },
-  async earn(amount, why = 'dev') {
-    state = { ...state, coins: state.coins + Math.max(0, Math.round(amount)) };
-    save();
-    return state.coins;
-  },
+  buy: (id) => (state.owned.includes(id) ? Promise.resolve({ ok: true }) : ask({ t: 'buy', item: id })),
+  openTier: (plot, n) => ask({ t: 'tier', plot, n }),
+  earn() { net?.send({ t: 'gift' }); },
   onChange(f) { listeners.add(f); return () => listeners.delete(f); },
+  onEarn(f) { earners.add(f); return () => earners.delete(f); },
+
+  /** Hooks the wallet to the room (src/net.js). */
+  connect(n) { net = n; },
+  /** Takes the room's coin messages; returns true if it was one. */
+  onMessage(m) {
+    if (m.t === 'reply') {
+      const f = pending.get(m.req);
+      if (f) { pending.delete(m.req); f(m); }
+      return true;
+    }
+    if (m.t !== 'coins') return false;
+    state = { coins: m.coins, owned: m.owned || [] };
+    wallet.ready = true;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+    changed();
+    if (m.got > 0) for (const f of earners) f(m.got, m.why);
+    return true;
+  },
 };

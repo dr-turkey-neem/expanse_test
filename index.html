@@ -12,6 +12,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e7c9a6;font:15px/1.4 
 #viewport canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .label{position:absolute;left:0;top:0;background:#fffef9d9;border-radius:10px;padding:2px 9px;font-size:12px;font-weight:650;white-space:nowrap;box-shadow:0 1px 4px #0002}
+.coinpop{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;white-space:nowrap;opacity:0;will-change:transform,opacity}
+.coinpop b{font-size:17px;font-weight:800;color:#8a5a0c;text-shadow:0 1px 0 #fff8,0 0 10px #fff3c4}
+.coinpop small{font-size:10px;font-weight:650;color:#6b5a3a;background:#fffef9cc;border-radius:8px;padding:0 6px;margin-top:1px}
+#coins.hop{animation:coinhop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes coinhop{0%{transform:scale(1)}35%{transform:scale(1.18)}100%{transform:scale(1)}}
 .bar{position:absolute;left:12px;right:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;pointer-events:none}
 .bar>*{pointer-events:auto}
 .top{top:max(12px,env(safe-area-inset-top))}
@@ -134,14 +139,14 @@ body.panel-open #hud .bottom{opacity:0;pointer-events:none}
     <button class="done" id="p-done">Done</button>
   </header>
   <div class="p-scroll">
-    <h2><span class="grow">Form</span><span class="wallet"><i class="coin"></i><span id="p-coins">0</span></span><button class="dev" id="p-dev" title="Dev only: the real ledger comes later">+coins</button></h2>
+    <h2><span class="grow">Form</span><span class="wallet"><i class="coin"></i><span id="p-coins">0</span></span><button class="dev" id="p-dev" title="Dev only: a gift from the block, for testing">+coins</button></h2>
     <div class="forms" id="p-forms"></div>
     <p class="p-note" id="p-note"></p>
     <h2>Color</h2>
     <div class="swatches" id="p-colors"></div>
     <p id="p-wisp-note" hidden></p>
     <div id="p-looks"></div>
-    <p id="p-standin">Coins are a stand-in for now: they live in this browser only.</p>
+    <p id="p-standin">Coins come from being around people: hanging out, and visitors on your plot.</p>
   </div>
 </aside>
 <div id="toast" hidden></div>
