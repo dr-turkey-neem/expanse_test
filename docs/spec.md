@@ -70,6 +70,8 @@ A body is a choice, never a requirement: a wisp is a full citizen. Once unlocked
 | Materials | plaster, brick, wood, stone (walls); planks, tiles, stone (floors) | swap the material on any wall or floor |
 | Furniture | ~20 pieces: seating, tables, beds, lamps, plants, rugs, shelves | place, rotate, stack, recolor |
 | Personal catalog | a shelf, poster wall or arcade cabinet | you choose which experiences it shows; visitors open them from there |
+| Kits (styles) | Cottage, Castle, Glass & steel, Timber | a row of chips at the top of the Build tab picks which kit the tray shows; pieces from different kits mix freely. Each kit is made of crafts (stone is clay and cardboard, glass is acetate in painted-wire frames, screens are paper in dark timber) |
+| Storeys | up to 12: Ground, Floor 2 … Floor 12 | ▲ / ▼ on the left while building. You build on the storey you're on; the ones above hide, the ones below show. Upstairs rooms get a floor by themselves; a roof goes only on the top of a stack, chosen by its walls |
 
 **Building should feel effortless.** The rules for every tool:
 
@@ -83,7 +85,7 @@ A body is a choice, never a requirement: a wisp is a full citizen. Once unlocked
 - **Undo and redo are always on screen.** No "are you sure?" dialogs anywhere.
 - **The camera helps.** Entering build mode glides to a closer, steeper view of your plot.
 
-**Wall cutaway:** when you zoom in, roofs lift off and the walls facing the camera drop low, so you can always see inside (as in The Sims). Already working on the style board.
+**Wall cutaway:** when you zoom in, roofs lift off and the walls facing the camera drop low, so you can always see inside (as in The Sims). Close up, storeys above the ground hide too; while building, the storeys above yours do.
 
 ---
 
