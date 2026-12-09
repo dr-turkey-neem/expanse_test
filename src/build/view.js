@@ -9,7 +9,7 @@ import { findRooms } from './rooms.js';
 import { drawPiece, drawCells, drawRoof } from './draw.js';
 import { addLamp, removeLamp } from '../world/lightfx.js';
 import { sign } from '../world/props.js';
-import { center, plots } from '../world/layout.js';
+import { center, plots, CELL as BUILD_CELL } from '../world/layout.js';
 
 const CHUNK = 16; // cells per drawn chunk side
 const LAMP_Y = { floorLamp: 1.5, tableLamp: 0.36 }; // where a built lamp's light sits
@@ -206,13 +206,15 @@ export function createView(scene, world) {
     const img = g.createImageData(n, n);
     const glow = new THREE.Color(BUILD.glow.color);
     const gr = Math.round(glow.r * 255), gg = Math.round(glow.g * 255), gb = Math.round(glow.b * 255);
+    const sh = new THREE.Color(BUILD.glow.shared), sr = Math.round(sh.r * 255), sg = Math.round(sh.g * 255), sb = Math.round(sh.b * 255);
     for (let py = 0; py < n; py++)
       for (let px = 0; px < n; px++) {
         const x = (px + 0.5) / PX - R, z = (py + 0.5) / PX - R;
         const i = (py * n + px) * 4;
         const edge = 1 - smooth(R - 30, R, Math.max(Math.abs(x), Math.abs(z)));
         if (canBuildAt(world, pid, x, z)) {
-          img.data[i] = gr; img.data[i + 1] = gg; img.data[i + 2] = gb; img.data[i + 3] = 255 * BUILD.glow.opacity;
+          const shared = Math.abs(Math.round(x / BUILD_CELL)) + Math.abs(Math.round(z / BUILD_CELL)) === 1; // a shared edge
+          img.data[i] = shared ? sr : gr; img.data[i + 1] = shared ? sg : gg; img.data[i + 2] = shared ? sb : gb; img.data[i + 3] = 255 * BUILD.glow.opacity;
         } else {
           img.data[i] = 20; img.data[i + 1] = 18; img.data[i + 2] = 30; img.data[i + 3] = 255 * BUILD.glow.dim * edge;
         }
@@ -298,6 +300,15 @@ export function createView(scene, world) {
     signs,
     update,
     bounce(id) { bounce.set(id, 0); },
+    /** Takes a piece's group out of the view without disposing it (so it can poof away). */
+    detach(id) {
+      const o = objs.get(id);
+      if (!o) return null;
+      if (o.lamp) removeLamp(o.lamp);
+      objs.delete(id);
+      bounce.delete(id);
+      return o.g;
+    },
     baseY,
     lift(id) { lifted = id; },
     setOverlay(on, pid) { if (on) paintOverlay(pid); overlayOn = on; },

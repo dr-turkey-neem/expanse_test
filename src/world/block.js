@@ -1,7 +1,7 @@
 // Builds the block's meshes from the layout. Day 1: the land, the plaza and the wild around it.
 import * as THREE from 'three';
 import { rng } from './textures.js';
-import { CELL, HALF, SPACES, center, plots, tiers } from './layout.js';
+import { CELL, HALF, SPACES, center } from './layout.js';
 import {
   makeMaterials, mat, box, cyl, ground, tree, pine, bush, rock, flowers, bench, lampPost, sign, planter,
   fountain, storefront, fortuneTent, newsKiosk, mergeStatic, makeHalos,
@@ -84,25 +84,7 @@ export function buildBlock(scene) {
   newsKiosk(root, 11.5, 10, -Math.PI / 2 - Math.PI / 4);
   colliders.push({ x: 11.5, z: 10, r: 1.6 });
 
-  // ---- expansion tiers around every plot: stakes, a rope, a price sign ----
-  for (const p of plots()) {
-    for (const t of tiers(p)) {
-      const o = t.outer;
-      const lines = [
-        [[p.gx * (CELL / 2), p.gz * o], [p.gx * o, p.gz * o]],
-        [[p.gx * o, p.gz * (CELL / 2)], [p.gx * o, p.gz * o]],
-      ];
-      for (const [[x0, z0], [x1, z1]] of lines) {
-        const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 4));
-        for (let i = 0; i <= n; i++) cyl(root, 0.05, 0.06, 0.7, mat.woodDark, x0 + ((x1 - x0) * i) / n, 0.35, z0 + ((z1 - z0) * i) / n, 6);
-        const rope = box(root, Math.abs(x1 - x0) || 0.04, 0.04, Math.abs(z1 - z0) || 0.04, mat.rope, (x0 + x1) / 2, 0.62, (z0 + z1) / 2, { receive: false });
-        void rope;
-      }
-      const m = (t.inner + t.outer) / 2;
-      sign(root, p.gx * m, p.gz * (CELL / 2 + 3 + t.n * 1.5), 0, `Tier ${t.n}`, `${t.price} coins`, { bg: '#fff6e6' });
-      void m;
-    }
-  }
+  // ---- expansion tiers: their stakes, rope and price signs are drawn by src/build/land.js, so a bought tier can unroll ----
 
   // ---- the wild: woods and rocks beyond the block, thinner on the land plots can grow into ----
   const grow = HALF + 36 + 4;

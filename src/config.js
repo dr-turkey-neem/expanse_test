@@ -60,9 +60,9 @@ export const BUILD = {
   lift: 0.28, // how high a picked piece floats
   liftEase: 14,
   previewOpacity: 0.55,
-  blockedOpacity: 0.16, // the ghost where a piece won't drop
-  glow: { color: '#fff1c9', opacity: 0.18, pulse: 0.05, dim: 0.5 }, // your land glows, the rest dims
-  camera: { distance: 40, polar: 0.62, glide: 3.2, phoneZoomOut: 1.5 }, // build view: closer and steeper, glides in
+  blockedOpacity: 0.42, // the ghost where a piece won't drop (tinted red)
+  glow: { color: '#fff1c9', shared: '#c9f0e4', opacity: 0.18, pulse: 0.05, dim: 0.5 }, // your land glows (shared edges a little teal), the rest dims
+  camera: { distance: 74, polar: 0.62, glide: 3.2, phoneZoomOut: 1.5, min: 9, max: 150, margin: 14 }, // build view: closer and steeper, glides in; zoom limits; how far past your land you can pan (m)
   cutaway: { near: 26, far: 38, low: 0.16 }, // roofs lift and front walls drop below `near`
   colors: ['#f2ede2', '#d9b38c', '#a7764c', '#5e7f6a', '#3b5b92', '#b8577a', '#e0a43c', '#3e4f4b'],
 };
