@@ -3,13 +3,14 @@
 // and come back to everyone else. The room checks the same rules (rules.js).
 import * as THREE from 'three';
 import { BUILD, BLOCK } from '../config.js';
-import { PIECES, PAINTS, WALL_MATS, TRAY } from './catalog.js';
-import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck } from './model.js';
+import { PIECES, PAINTS, WALL_MATS, TRAY, KITS, LEVELS } from './catalog.js';
+import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck, levelY, lvOf } from './model.js';
 import { canEdit, canPlace, canPaint, openingFits, snap, zoneAt } from './rules.js';
 import { roomAt } from './rooms.js';
 import { createView } from './view.js';
 import { drawPiece, drawCells, LOOKS } from './draw.js';
 import { createUI } from './ui.js';
+import { createKitsUI, levelName } from './kits-ui.js';
 import { swatchURL } from '../world/craft.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
 import { wallet } from '../wallet.js';
@@ -33,6 +34,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   let pid = null, ready = false, active = false;
   let tab = 'build', tool = null, rot = 0, selected = null, floorSel = null;
   let wallMat = 'plaster';
+  let kit = 'cottage', level = 0; // the Build tab's kit, and the storey you build on
   const undoStack = [], redoStack = [];
 
   // ---------- ops: apply here, send, remember for undo ----------
@@ -183,6 +185,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     glide = { target: new THREE.Vector3(cx * 0.92, 0, cz * 0.92), dist: BUILD.camera.distance * narrow, polar: BUILD.camera.polar };
     view.setOverlay(true, pid);
     ui.setMode(true);
+    kitsUI.showLevels(true);
+    setLevel(level);
     setTab(tab);
     refreshMain();
   }
@@ -201,6 +205,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     back = { dist: saved.radius, polar: saved.phi }; // and the camera eases back to how you had it
     view.setOverlay(false);
     ui.setMode(false);
+    kitsUI.showLevels(false);
     refreshMain();
   }
 
@@ -217,7 +222,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   function setTab(id) {
     tab = id;
     ui.setTab(id);
-    const list = TRAY[id].map((it) => ({ ...it, key: itemKey(it), label: itemLabel(it), ...thumbOf(it) }));
+    const list = (id === 'build' ? KITS[kit].tray : TRAY[id]).map((it) => ({ ...it, key: itemKey(it), label: itemLabel(it), ...thumbOf(it) }));
+    kitsUI.showKits(id === 'build');
     ui.setItems(list);
     ui.setArmed(tool ? itemKey(tool) : null);
     if (id === 'catalog') ui.setHint('Your catalog shelf. Choosing what it shows comes on day 4.');
@@ -231,6 +237,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     clearFloorSel();
     tool = it;
     if (it.tool === 'wallpaint') wallMat = it.mat;
+    if (it.tool === 'wall') wallMat = it.mat || (WALL_MATS[wallMat].kit ? 'plaster' : wallMat); // a kit's wall draws in its own material
     ui.setArmed(itemKey(it));
     ui.setHint(hintFor[hintKey(it)]);
     ui.setTurn(it.tool === 'place' && PIECES[it.type].kind !== 'opening');
@@ -245,9 +252,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
 
   // thumbnails: each piece drawn once by a small offscreen renderer
   const thumbs = new Map();
+  const thumbKey = (it) => it.type || `wall:${it.mat || 'plaster'}`;
   let thumbR = null;
   function thumbOf(it) {
-    if (it.type || it.tool === 'wall') return { img: thumbs.get(it.type || 'wall') || BLANK };
+    if (it.type || it.tool === 'wall') return { img: thumbs.get(thumbKey(it)) || BLANK };
     if (it.mat) { const W = WALL_MATS[it.mat]; return { swatch: `background-image:url(${swatchURL(W.craft, W.color)})` }; }
     const look = it.code ? PAINTS[it.code].look : null;
     if (!look) return { swatch: 'background:repeating-linear-gradient(45deg,#eee 0 6px,#fff 6px 12px)' };
@@ -256,7 +264,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     return { swatch: `background-image:url(${swatchURL(L.craft, L.color)})` };
   }
   function renderThumbs(list) {
-    const todo = list.filter((it) => (it.type || it.tool === 'wall') && !thumbs.has(it.type || 'wall'));
+    const todo = list.filter((it) => (it.type || it.tool === 'wall') && !thumbs.has(thumbKey(it)));
     if (!todo.length) return;
     if (!thumbR) {
       thumbR = { r: new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(28, 62 / 52, 0.1, 100) };
@@ -270,7 +278,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     }
     for (const it of todo) {
       const type = it.type || 'wall';
-      const p = { id: `thumb-${type}`, type, x: 0, z: 0, r: 0, color: PIECES[type].color, len: 2, mat: 'plaster' };
+      const p = { id: `thumb-${type}`, type, x: 0, z: 0, r: 0, color: PIECES[type].color, len: 2, mat: it.mat || 'plaster' };
       const g = drawPiece(p);
       thumbR.scene.add(g);
       const box = new THREE.Box3().setFromObject(g);
@@ -280,7 +288,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       thumbR.cam.lookAt(mid);
       thumbR.r.render(thumbR.scene, thumbR.cam);
       const url = thumbR.r.domElement.toDataURL();
-      thumbs.set(type, url);
+      thumbs.set(thumbKey(it), url);
       ui.setThumb(itemKey(it), url);
       thumbR.scene.remove(g);
       g.traverse((o) => o.geometry?.dispose());
@@ -297,6 +305,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   }
   function ground(e) {
     const p = new THREE.Vector3();
+    plane.constant = -levelY(level); // you build on the storey you're on
     return aim(e).ray.intersectPlane(plane, p) ? p : null;
   }
 
@@ -330,12 +339,12 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
 
   // ---------- candidates: where a piece would go ----------
   const newId = () => `${(pid || 'x').slice(0, 4)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  function stackHeight(type, x, z, skip) {
+  function stackHeight(type, x, z, skip, lv = level) {
     if (!PIECES[type].small) return 0;
     let y = 0;
     for (const p of world.pieces.values()) {
       const d = PIECES[p.type];
-      if (!d.surface || p.id === skip) continue;
+      if (!d.surface || p.id === skip || (p.lv || 0) !== (lv || 0)) continue;
       const [ux, uz] = axis(p.r);
       const lx = (x - p.x) * ux + (z - p.z) * uz, lz = (x - p.x) * -uz + (z - p.z) * ux;
       if (Math.abs(lx) <= d.size[0] / 2 && Math.abs(lz) <= d.size[1] / 2) y = Math.max(y, (p.y || 0) + d.surface);
@@ -344,16 +353,18 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   }
   function objectCandidate(type, hit, free, base = {}) {
     const x = free ? hit.x : snap(hit.x), z = free ? hit.z : snap(hit.z);
-    const p = { color: PIECES[type].color, ...base, id: base.id || newId(), type, owner: pid, x, z, r: base.r ?? rot };
-    const y = stackHeight(type, x, z, p.id);
+    const p = { color: PIECES[type].color, ...base, id: base.id || newId(), type, owner: pid, x, z, r: base.r ?? rot, lv: base.id ? base.lv : level };
+    if (!p.lv) delete p.lv;
+    const y = stackHeight(type, x, z, p.id, p.lv);
     if (y) p.y = y; else delete p.y;
     return p;
   }
   /** The nearest wall you can cut into, and where along it. */
   function openingCandidate(type, hit, base = {}) {
     let best = null;
+    const lv = base.wall ? lvOf(world.pieces.get(base.wall)) : level;
     for (const w of world.pieces.values()) {
-      if (PIECES[w.type].kind !== 'wall' || !canEdit(world, pid, w)) continue;
+      if (PIECES[w.type].kind !== 'wall' || (w.lv || 0) !== lv || !canEdit(world, pid, w)) continue;
       const [ax, az, bx, bz] = wallEnds(w);
       const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
       const u = Math.max(0, Math.min(1, ((hit.x - ax) * dx + (hit.z - az) * dz) / L2));
@@ -388,7 +399,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (def.kind === 'opening') {
       const pose = openingPose(world, p);
       if (!pose) { g.visible = false; return; }
-      g.position.set(pose.x, 0, pose.z);
+      g.position.set(pose.x, levelY(lvOf(p, world)), pose.z);
       g.rotation.y = pose.r;
     } else {
       g.position.set(p.x, view.baseY(p) + 0.04, p.z);
@@ -421,7 +432,9 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   function wallFromRun(a, d, n) {
     const step = d % 2 ? BUILD.grid * Math.SQRT2 : BUILD.grid;
     const r = d * STEP, [ux, uz] = axis(r), len = n * step;
-    return { id: newId(), type: 'wall', owner: pid, x: a[0] + (ux * len) / 2, z: a[1] + (uz * len) / 2, r, len, mat: wallMat, color: PIECES.wall.color };
+    const w = { id: newId(), type: 'wall', owner: pid, x: a[0] + (ux * len) / 2, z: a[1] + (uz * len) / 2, r, len, mat: wallMat, color: PIECES.wall.color };
+    if (level) w.lv = level;
+    return w;
   }
   function runTo(a, p) {
     const dx = p.x - a[0], dz = p.z - a[1];
@@ -462,7 +475,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const walls = wallsOfGesture();
     walls.forEach((w, i) => {
       const gh = ghostAt(i, `wall|${w.len.toFixed(3)}|${w.mat}`, () => { const h = new THREE.Group(); h.add(drawPiece(w)); return h; });
-      gh.position.set(w.x, 0.02, w.z);
+      gh.position.set(w.x, 0.02 + levelY(level), w.z);
       gh.rotation.y = w.r;
       ghostLook(gh, canPlace(world, pid, w));
     });
@@ -474,11 +487,11 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       return h;
     });
     const e = endOf(gesture.a, gesture.cur.d, gesture.cur.n);
-    tip.position.set(e[0], 0, e[1]);
+    tip.position.set(e[0], levelY(level), e[1]);
     ghostLook(tip, true);
     hideGhosts(walls.length + 1);
   }
-  const sameWall = (a, b) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01 && Math.abs(a.len - b.len) < 0.01 && Math.abs(Math.sin(a.r - b.r)) < 0.01;
+  const sameWall = (a, b) => (a.lv || 0) === (b.lv || 0) && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01 && Math.abs(a.len - b.len) < 0.01 && Math.abs(Math.sin(a.r - b.r)) < 0.01;
 
   // paint: brush cells as you drag; one stroke is one undo
   function brush(hit, last) {
@@ -561,6 +574,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
         drawWallGhosts();
       } else if (tool.tool === 'paint') {
         const layer = tool.layer || PAINTS[tool.code].layer;
+        if (level) { toast(layer === 'f' ? 'Upstairs, a room gets its floor by itself once walls close it in.' : 'Paint the ground from the Ground storey.'); gesture = null; return; }
         gesture = { kind: 'paint', layer, code: tool.code, cells: new Map(), old: new Map(), start: hit, last: hit, moved: false, sx: e.clientX, sy: e.clientY };
         brush(hit);
       } else if (tool.tool === 'wallpaint') {
@@ -685,7 +699,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const p = world.pieces.get(selected);
     if (!p || PIECES[p.type].kind === 'opening') return;
     const next = { ...p, r: snapAngle(p.r - dir * STEP) };
-    const y = stackHeight(p.type, p.x, p.z, p.id);
+    const y = stackHeight(p.type, p.x, p.z, p.id, p.lv);
     if (y) next.y = y;
     if (canPlace(world, pid, next)) commit([{ o: 'put', p: next }]);
   }
@@ -716,7 +730,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       for (const [a, b] of tries) {
         const dx = ux * a * w - uz * b * d, dz = uz * a * w + ux * b * d;
         const c = { ...p, id: newId(), owner: pid, x: snap(p.x + dx), z: snap(p.z + dz) };
-        const y = stackHeight(c.type, c.x, c.z, c.id);
+        const y = stackHeight(c.type, c.x, c.z, c.id, c.lv);
         if (y) c.y = y; else delete c.y;
         if (canPlace(world, pid, c)) { copy = c; break; }
       }
@@ -824,6 +838,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   function tapEmpty(e) {
     select(null);
     clearFloorSel();
+    if (level) return; // painted floors are on the ground
     const pt = view.pickFloor(aim(e));
     if (!pt) return;
     const ix = cellOf(pt.x), iz = cellOf(pt.z);
@@ -866,6 +881,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (mod && e.key.toLowerCase() === 'y' && active) { e.preventDefault(); redo(); return; }
     if (!active) { if (e.key === 'b' && myPlot()) enter(); return; }
     if (e.key === 'Escape') { if (gesture) cancelGesture(); else if (tool) disarm(); else if (selected || floorSel) { select(null); clearFloorSel(); } else leave(); }
+    else if (e.key === 'PageUp' || e.key === ']') { e.preventDefault(); setLevel(level + 1); }
+    else if (e.key === 'PageDown' || e.key === '[') { e.preventDefault(); setLevel(level - 1); }
     else if (e.key === 'r' || e.key === 'e') turn(1);
     else if (e.key === 'q') turn(-1);
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeSelected();
@@ -911,6 +928,30 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     },
   });
   ui.setUndo(false, false);
+
+  // ---------- kits and storeys ----------
+  const kitsUI = createKitsUI(ui.tray, {
+    kit(id) { kit = id; kitsUI.setKit(id); if (tab === 'build') setTab('build'); },
+    level: (n) => setLevel(n),
+  });
+  kitsUI.setKit(kit);
+  function setLevel(n) {
+    n = Math.max(0, Math.min(LEVELS.max - 1, n));
+    const moved = n !== level;
+    level = n;
+    view.setLevel(n);
+    let top = 0;
+    for (const p of world.pieces.values()) if (p.owner === pid) top = Math.max(top, p.lv || 0);
+    kitsUI.setLevel(n, top);
+    if (!moved) return;
+    cancelGesture();
+    hideGhosts();
+    const p = selected && world.pieces.get(selected);
+    if (p && lvOf(p, world) !== n) select(null);
+    clearFloorSel();
+    toast(n ? `Building on ${levelName(n)}` : 'Building on the ground');
+  }
+
   viewport.addEventListener('pointerdown', onDown, { capture: true });
   addEventListener('pointermove', onMove);
   addEventListener('pointerup', onUp);
@@ -930,6 +971,13 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
     },
     pieces: () => [...world.pieces.values()],
+    setLevel: (n) => setLevel(n),
+    /** For testing: build by script, as if you had (await expanse.commit([{ o: 'put', p }])). */
+    commit: (ops) => commit(ops, { bounce: true }),
+    claim: (plot) => net.send({ t: 'claim', plot }),
+    enter: () => enter(),
+    myPlot: () => myPlot(),
+    setKit: (id) => { kit = id; kitsUI.setKit(id); if (active && tab === 'build') setTab('build'); },
   });
 
   // ---------- every frame ----------
@@ -959,7 +1007,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       const lim = 110;
       controls.target.x = THREE.MathUtils.clamp(controls.target.x, -lim, lim);
       controls.target.z = THREE.MathUtils.clamp(controls.target.z, -lim, lim);
-      controls.target.y = 0;
+      // the camera rises with the storey you build on
+      const dy = (levelY(level) - controls.target.y) * (1 - Math.exp(-dt * BUILD.camera.glide));
+      controls.target.y += dy;
+      camera.position.y += dy;
     }
     view.update(dt, t, camera, controls.target, dist, active);
     // ring and the row follow the picked piece
@@ -968,7 +1019,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       const def = PIECES[p.type];
       const o = view.objectOf(p.id);
       let x = p.x, z = p.z, y = view.baseY(p);
-      if (def.kind === 'opening') { const pose = openingPose(world, p); if (pose) { x = pose.x; z = pose.z; } y = 0; }
+      if (def.kind === 'opening') { const pose = openingPose(world, p); if (pose) { x = pose.x; z = pose.z; } y = levelY(lvOf(p, world)); }
       ring.visible = def.kind !== 'opening';
       ring.position.set(x, 0.08 + y + (o?.lift || 0), z);
       const rad = radiusOf(p);

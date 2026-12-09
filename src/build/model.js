@@ -3,7 +3,8 @@
 //
 // world = {
 //   plots:  { p1: { owner: pid | null, name, tiers: [0, 0, 0] }, … }
-//   pieces: Map id → { id, type, owner, x, z, r, y?, color?, s?, mat?, len? (walls), wall?, t? (doors, windows) }
+//   pieces: Map id → { id, type, owner, x, z, r, lv?, y?, color?, s?, mat?, len? (walls), wall?, t? (doors, windows) }
+//           lv is the storey (0 = ground, missing = ground); doors and windows take their wall's
 //   cells:  { g: Map 'ix,iz' → paint letter (ground), f: Map (floors) }
 // }
 // An op is one of:
@@ -11,7 +12,7 @@
 //   { o: 'del', id }                            remove a piece (a wall takes its doors and windows with it)
 //   { o: 'cells', layer, cells: [[ix, iz, code]] }   paint ('' clears)
 import { BUILD } from '../config.js';
-import { PIECES, PAINTS, WALL_MATS } from './catalog.js';
+import { PIECES, PAINTS, WALL_MATS, LEVELS } from './catalog.js';
 import { center, plots } from '../world/layout.js';
 
 export function emptyWorld() {
@@ -26,6 +27,13 @@ export const cellMid = (i) => (i + 0.5) * BUILD.cell;
 export const ck = (ix, iz) => `${ix},${iz}`;
 /** A piece's local +x axis in the world (three.js rotation about y). */
 export const axis = (r) => [Math.cos(r), -Math.sin(r)];
+
+/** A piece's storey (0 = ground). Doors and windows are on their wall's; pass the world for those. */
+export const lvOf = (p, world) => (p && PIECES[p.type]?.kind === 'opening' && world ? lvOf(world.pieces.get(p.wall)) : p?.lv || 0);
+/** Where a storey's floor is (m). */
+export const levelY = (lv) => (lv || 0) * LEVELS.height;
+/** How tall a wall stands: low walls (parapets, battlements) are under a meter and a half. */
+export const wallHeight = (p) => (WALL_MATS[p.mat]?.low ? 1.1 : BUILD.wall.height);
 
 export function wallEnds(p) {
   const [dx, dz] = axis(p.r);
@@ -109,6 +117,7 @@ export function cleanPiece(p) {
   const out = { id: p.id, type: p.type, owner: null, x: num(p.x, -400, 400), z: num(p.z, -400, 400), r: num(p.r, -100, 100) };
   if (HEX.test(p.color)) out.color = p.color;
   if (p.y) out.y = num(p.y, 0, 3);
+  if (p.lv && def.kind !== 'opening') out.lv = Math.trunc(num(p.lv, 0, LEVELS.max - 1));
   if (p.s && p.s !== 1) out.s = num(p.s, 0.4, 2.5, 1);
   if (def.kind === 'wall') {
     out.len = num(p.len, BUILD.grid, 60, 1);

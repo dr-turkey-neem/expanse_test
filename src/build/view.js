@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { BUILD } from '../config.js';
 import { PIECES, PAINTS } from './catalog.js';
-import { axis, ck, cellOf } from './model.js';
+import { axis, ck, cellOf, levelY } from './model.js';
 import { canBuildAt } from './rules.js';
-import { findRooms } from './rooms.js';
-import { drawPiece, drawCells, drawRoof } from './draw.js';
+import { findRooms, wallSides } from './rooms.js';
+import { drawPiece, drawCells, drawRoof, SLAB_LOOK } from './draw.js';
 import { addLamp, removeLamp } from '../world/lightfx.js';
 import { sign } from '../world/props.js';
 import { center, plots } from '../world/layout.js';
@@ -30,10 +30,12 @@ export function createView(scene, world) {
   let roofs = new Map(); // room key → { mesh, room }
   let rooms = [];
   let roomsDirty = true, floorsDirty = false, lifted = null;
+  let level = 0; // the storey being built on
   /** How high a piece stands: on a floor if there is one under it (p.y is height above that). */
   function baseY(p) {
     const kind = PIECES[p.type]?.kind;
-    if (kind === 'wall' || kind === 'opening') return 0;
+    if (kind === 'wall' || kind === 'opening') return levelY(p.lv);
+    if (p.lv) return levelY(p.lv) + BUILD.floorTop + (p.y || 0); // upstairs floors come with the room
     return (p.y || 0) + (world.cells.f.has(ck(cellOf(p.x), cellOf(p.z))) ? BUILD.floorTop : 0);
   }
 
@@ -66,7 +68,7 @@ export function createView(scene, world) {
     root.add(g);
     objs.set(id, { g, inner, p });
     // built lamps light their room at dusk, like the plaza's
-    const lampY = LAMP_Y[p.type];
+    const lampY = LAMP_Y[p.type] ?? PIECES[p.type].lamp;
     if (lampY) objs.get(id).lamp = addLamp(p.x, g.position.y + lampY, p.z, '#ffc878', p.type === 'floorLamp' ? 5 : 3.5, 'lamp');
     for (const o of openings) {
       removeObj(o.id);
@@ -155,19 +157,27 @@ export function createView(scene, world) {
     for (const room of rooms) {
       const old = roofs.get(room.key);
       if (old) { next.set(room.key, { ...old, room }); roofs.delete(room.key); continue; }
-      const mesh = drawRoof(room.cells);
-      roofRoot.add(mesh);
-      next.set(room.key, { mesh, room });
+      // a roof on the top of a stack; upstairs rooms get a floor by themselves
+      let mesh = null, slab = null;
+      if (room.roofed) {
+        mesh = drawRoof(room.cells, room.style);
+        mesh.userData.baseY += levelY(room.lv);
+        roofRoot.add(mesh);
+      }
+      if (room.lv > 0) {
+        slab = drawCells([...room.cells].map((k) => k.split(',').map(Number)), SLAB_LOOK[room.style], 'f', (a, b) => room.cells.has(ck(a, b)));
+        slab.position.y = levelY(room.lv);
+        roofRoot.add(slab);
+      }
+      next.set(room.key, { mesh, slab, room });
     }
-    for (const r of roofs.values()) dispose(r.mesh);
+    for (const r of roofs.values()) { if (r.mesh) dispose(r.mesh); if (r.slab) dispose(r.slab); }
     roofs = next;
     // which room each wall closes in (for the cutaway)
     for (const o of objs.values()) {
       if (o.cut === undefined || o.host) continue;
-      const p = o.p, nx = Math.sin(p.r) * 0.3, nz = Math.cos(p.r) * 0.3;
-      const a = ck(Math.floor((p.x + nx) / BUILD.cell), Math.floor((p.z + nz) / BUILD.cell));
-      const b = ck(Math.floor((p.x - nx) / BUILD.cell), Math.floor((p.z - nz) / BUILD.cell));
-      o.room = rooms.find((rm) => rm.cells.has(a) || rm.cells.has(b)) || null;
+      const [a, b] = wallSides(o.p), lv = o.p.lv || 0;
+      o.room = rooms.find((rm) => rm.lv === lv && (rm.cells.has(a) || rm.cells.has(b))) || null;
     }
   }
 
@@ -264,11 +274,18 @@ export function createView(scene, world) {
     const closeness = building ? 1 : 1 - smooth(BUILD.cutaway.near, BUILD.cutaway.far, dist);
     toCam.subVectors(camera.position, target).setY(0).normalize();
     const k = 1 - Math.exp(-dt * 8);
+    // storeys: while building, the ones above yours hide; close up, everything above the ground does
+    const showTo = building ? level : closeness >= 0.97 ? 0 : Infinity;
+    const cutLv = building ? level : 0;
     for (const r of roofs.values()) {
-      r.mesh.position.y = r.mesh.userData.baseY + closeness * 3.5;
-      r.mesh.visible = closeness < 0.97;
+      if (r.mesh) {
+        r.mesh.position.y = r.mesh.userData.baseY + closeness * 3.5;
+        r.mesh.visible = closeness < 0.97 && r.room.lv < showTo;
+      }
+      if (r.slab) r.slab.visible = r.room.lv <= showTo;
     }
     for (const o of objs.values()) {
+      if (!o.host) o.g.visible = (o.p.lv || 0) <= showTo;
       if (o.cut !== undefined && !o.host) {
         const p = o.p;
         const ref = o.room || target;
@@ -276,7 +293,7 @@ export function createView(scene, world) {
         const facing = Math.abs(-az * toCam.x + ax * toCam.z) > 0.3; // its face turns toward the camera
         const inFront = (p.x - ref.x) * toCam.x + (p.z - ref.z) * toCam.z > 0.3;
         const near = o.room || Math.hypot(p.x - target.x, p.z - target.z) < 14;
-        const want = closeness > 0.5 && facing && inFront && near ? BUILD.cutaway.low : 1;
+        const want = closeness > 0.5 && facing && inFront && near && (p.lv || 0) === cutLv ? BUILD.cutaway.low : 1;
         o.cut += (want - o.cut) * k;
       }
       if (o.host) continue;
@@ -301,11 +318,14 @@ export function createView(scene, world) {
     baseY,
     lift(id) { lifted = id; },
     setOverlay(on, pid) { if (on) paintOverlay(pid); overlayOn = on; },
+    /** Build on storey `n`: the ones above hide, your land's glow rises to it. */
+    setLevel(n) { level = n; overlay.position.y = levelY(n) + 0.07; },
+    get level() { return level; },
     get rooms() { return rooms; },
     objectOf: (id) => objs.get(id),
     /** The piece under a ray, or a floor cell. */
     pick(ray) {
-      const hits = ray.intersectObjects([...objs.values()].filter((o) => !o.host).map((o) => o.g), true);
+      const hits = ray.intersectObjects([...objs.values()].filter((o) => !o.host && o.g.visible).map((o) => o.g), true);
       for (const h of hits) {
         let q = h.object, opening = null;
         while (q && q !== root) {

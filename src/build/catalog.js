@@ -9,6 +9,8 @@
 //   small    can stand on a surface (a lamp on a table)
 //   color    default color; any piece with a color can be recolored
 //   kind     'object' (default), 'wall' (drawn like a pen), 'opening' (snaps into a wall)
+//   hole     openings: the gap they cut in a wall, [bottom, top] in meters
+//   kit      which building kit offers it (KITS below); kits only sort the tray, mixing is fine
 //   craft    what it's made of (src/world/craft.js): felt, clay, wood, painted, cardboard,
 //            knit, paper, cork. Mixing them is how a plot gets its own handmade character.
 
@@ -23,11 +25,34 @@ export const TABS = [
 export const PIECES = {
   // ---- build ----
   wall: { tab: 'build', label: 'Wall', kind: 'wall', size: [1, 0.16], height: 2.8, mat: 'plaster', color: '#f2ede2' },
-  door: { tab: 'build', label: 'Door', kind: 'opening', size: [1.0, 0.3], height: 2.15, color: '#5e7f6a', craft: 'painted' },
-  window: { tab: 'build', label: 'Window', kind: 'opening', size: [1.2, 0.3], height: 2.1, color: '#f2ede2', craft: 'painted' },
+  door: { tab: 'build', label: 'Door', kind: 'opening', size: [1.0, 0.3], height: 2.15, hole: [0, 2.15], color: '#5e7f6a', craft: 'painted' },
+  window: { tab: 'build', label: 'Window', kind: 'opening', size: [1.2, 0.3], height: 2.1, hole: [0.85, 2.1], color: '#f2ede2', craft: 'painted' },
   column: { tab: 'build', label: 'Column', size: [0.5, 0.5], height: 2.8, color: '#efe6d4', craft: 'clay' },
   fence: { tab: 'build', label: 'Fence', size: [2, 0.2], height: 0.9, color: '#f2ede2', craft: 'painted' },
   birdbath: { tab: 'build', label: 'Fountain', size: [1.5, 1.5], height: 1.2, color: '#c9c1b2', craft: 'clay' },
+
+  // ---- castle kit: clay and cardboard stone, felt banners ----
+  gate: { tab: 'build', kit: 'castle', label: 'Arched gate', kind: 'opening', size: [1.8, 0.4], height: 2.5, hole: [0, 2.5], color: '#8f8679', craft: 'clayTile' },
+  slit: { tab: 'build', kit: 'castle', label: 'Arrow slit', kind: 'opening', size: [0.5, 0.4], height: 2.2, hole: [0.9, 2.2], color: '#8f8679', craft: 'clayTile' },
+  tower: { tab: 'build', kit: 'castle', label: 'Round tower', size: [2.6, 2.6], height: 2.8, color: '#a39a8b', craft: 'clayTile' },
+  towerTop: { tab: 'build', kit: 'castle', label: 'Tower top', size: [2.8, 2.8], height: 0.9, color: '#a39a8b', craft: 'clayTile' },
+  turret: { tab: 'build', kit: 'castle', label: 'Turret roof', size: [3, 3], height: 3.4, color: '#3b5b92', craft: 'stitch' },
+  banner: { tab: 'build', kit: 'castle', label: 'Banner', size: [0.9, 0.3], height: 2.7, color: '#b8577a', craft: 'felt' },
+  flag: { tab: 'build', kit: 'castle', label: 'Flagpole', size: [0.5, 0.5], height: 4.6, color: '#e0a43c', craft: 'felt' },
+  drawbridge: { tab: 'build', kit: 'castle', label: 'Drawbridge', size: [2, 3.5], height: 0.3, color: '#a7764c', craft: 'wood' },
+
+  // ---- glass and steel kit: acetate panes in painted-wire frames ----
+  glassDoor: { tab: 'build', kit: 'glass', label: 'Sliding doors', kind: 'opening', size: [1.8, 0.3], height: 2.4, hole: [0, 2.4], color: '#4a5560', craft: 'painted' },
+  steelColumn: { tab: 'build', kit: 'glass', label: 'Steel column', size: [0.4, 0.4], height: 2.8, color: '#4a5560', craft: 'painted' },
+  steelFrame: { tab: 'build', kit: 'glass', label: 'Steel frame', size: [3, 0.3], height: 2.8, color: '#4a5560', craft: 'painted' },
+  antenna: { tab: 'build', kit: 'glass', label: 'Antenna', size: [1, 1], height: 5.5, color: '#d9d4c8', craft: 'painted' },
+  waterTower: { tab: 'build', kit: 'glass', label: 'Water tower', size: [2, 2], height: 4.2, color: '#8a6446', craft: 'wood' },
+  rooftopUnit: { tab: 'build', kit: 'glass', label: 'Rooftop box', size: [1.4, 1], height: 1, color: '#c9c6bf', craft: 'cardboard' },
+
+  // ---- timber kit: dark timber, paper screens, clay tile roofs ----
+  shojiDoor: { tab: 'build', kit: 'timber', label: 'Sliding screen', kind: 'opening', size: [1.6, 0.3], height: 2.2, hole: [0, 2.2], color: '#3f2f26', craft: 'wood' },
+  latticeWindow: { tab: 'build', kit: 'timber', label: 'Lattice window', kind: 'opening', size: [1.2, 0.3], height: 2.0, hole: [0.9, 2.0], color: '#3f2f26', craft: 'wood' },
+  lantern: { tab: 'build', kit: 'timber', label: 'Stone lantern', size: [0.7, 0.7], height: 1.5, color: '#b5ae9f', craft: 'clay', lamp: 1.05 },
 
   // ---- furnish ----
   sofa: { tab: 'furnish', label: 'Sofa', size: [2.0, 0.9], height: 0.85, color: '#5e7f6a', craft: 'felt' },
@@ -76,9 +101,20 @@ export const PAINTS = {
   c: { layer: 'f', label: 'Cork', look: 'cork' },
   r: { layer: 'f', label: 'Felt', look: 'feltFloor' },
   b: { layer: 'f', label: 'Cardboard', look: 'cardFloor' },
+  q: { layer: 'f', label: 'Grey clay', look: 'concrete' },
+  m: { layer: 'f', label: 'Tatami', look: 'tatami' },
 };
 
-/** What walls can be made of. Old keys keep their place; each is a craft now. */
+/**
+ * What walls can be made of. Old keys keep their place; each is a craft now.
+ *   kit    the building kit it belongs to
+ *   style  how draw.js builds it (plain slab unless said: glass, shoji, battlement, parapet)
+ *   roof   the roof a room closed mostly by these walls gets on top: hip, castle (flat with
+ *          battlements), flat (with a parapet lip), curved (clay tiles, turned-up eaves)
+ *   low    a low wall (parapet, battlements): no doors or windows, and a room closed only
+ *          by low walls stays open to the sky (a courtyard or a roof terrace)
+ *   thick  how thick it's drawn (the rules only use the wall's line)
+ */
 export const WALL_MATS = {
   plaster: { label: 'Clay', craft: 'clay', color: '#f0e2c6' },
   brick: { label: 'Cardboard', craft: 'cardboard', color: '#c99a66' },
@@ -87,6 +123,48 @@ export const WALL_MATS = {
   felt: { label: 'Felt', craft: 'felt', color: '#d6c4a4' },
   knit: { label: 'Knitted', craft: 'knit', color: '#d98a7a' },
   paper: { label: 'Paper', craft: 'paper', color: '#f4ecdc' },
+  castle: { label: 'Stone', kit: 'castle', craft: 'clayTile', color: '#a39a8b', roof: 'castle', thick: 0.34 },
+  battlement: { label: 'Battlements', kit: 'castle', craft: 'clayTile', color: '#a39a8b', style: 'battlement', low: true, thick: 0.34 },
+  glass: { label: 'Glass', kit: 'glass', craft: 'painted', color: '#4a5560', style: 'glass', roof: 'flat' },
+  steel: { label: 'Steel panel', kit: 'glass', craft: 'painted', color: '#9aa3a8', roof: 'flat' },
+  parapet: { label: 'Railing', kit: 'glass', craft: 'painted', color: '#4a5560', style: 'parapet', low: true },
+  shoji: { label: 'Paper screen', kit: 'timber', craft: 'wood', color: '#3f2f26', style: 'shoji', roof: 'curved' },
+  timber: { label: 'Dark timber', kit: 'timber', craft: 'wood', color: '#5a3d2b', roof: 'curved' },
+};
+
+/** Storeys: walls, openings and objects belong to a level; ground is 0. */
+export const LEVELS = { max: 12, height: 2.8 };
+
+/**
+ * Building kits: a set of pieces that look right together. The kit picker at the top of the
+ * Build tab chooses which one the tray shows; pieces from different kits mix freely.
+ */
+const floors = (...codes) => [...codes.map((code) => ({ tool: 'paint', code })), { tool: 'paint', code: '', layer: 'f', label: 'No floor' }];
+const walls = (...mats) => mats.map((mat) => ({ tool: 'wall', mat, label: WALL_MATS[mat].low ? WALL_MATS[mat].label : `${WALL_MATS[mat].label} wall` }));
+const put = (...types) => types.map((type) => ({ tool: 'place', type }));
+export const KITS = {
+  cottage: {
+    label: 'Cottage',
+    tray: [
+      { tool: 'wall' },
+      ...put('door', 'window'),
+      ...floors('k', 't', 'n', 'c', 'r', 'b'),
+      ...['plaster', 'brick', 'wood', 'stone', 'felt', 'knit', 'paper'].map((m) => ({ tool: 'wallpaint', mat: m })),
+      ...put('column', 'fence', 'birdbath'),
+    ],
+  },
+  castle: {
+    label: 'Castle',
+    tray: [...walls('castle', 'battlement'), ...put('gate', 'slit', 'tower', 'towerTop', 'turret', 'banner', 'flag', 'drawbridge'), ...floors('n', 'k')],
+  },
+  glass: {
+    label: 'Glass & steel',
+    tray: [...walls('glass', 'steel', 'parapet'), ...put('glassDoor', 'steelColumn', 'steelFrame', 'antenna', 'waterTower', 'rooftopUnit'), ...floors('q', 't')],
+  },
+  timber: {
+    label: 'Timber',
+    tray: [...walls('shoji', 'timber'), ...put('shojiDoor', 'latticeWindow', 'lantern', 'column'), ...floors('m', 'k')],
+  },
 };
 
 /** The tray: what each tab offers, in order. `tool` says how it's used. */
@@ -98,22 +176,7 @@ export const TRAY = {
     { tool: 'paint', code: 'w' },
     { tool: 'paint', code: '', label: 'Clear' },
   ],
-  build: [
-    { tool: 'wall' },
-    { tool: 'place', type: 'door' },
-    { tool: 'place', type: 'window' },
-    { tool: 'paint', code: 'k' },
-    { tool: 'paint', code: 't' },
-    { tool: 'paint', code: 'n' },
-    { tool: 'paint', code: 'c' },
-    { tool: 'paint', code: 'r' },
-    { tool: 'paint', code: 'b' },
-    { tool: 'paint', code: '', layer: 'f', label: 'No floor' },
-    ...Object.keys(WALL_MATS).map((m) => ({ tool: 'wallpaint', mat: m })),
-    { tool: 'place', type: 'column' },
-    { tool: 'place', type: 'fence' },
-    { tool: 'place', type: 'birdbath' },
-  ],
+  build: KITS.cottage.tray, // the Build tab shows the chosen kit's tray (KITS)
   furnish: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'furnish').map((type) => ({ tool: 'place', type })),
   nature: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'nature').map((type) => ({ tool: 'place', type })),
   catalog: [{ tool: 'place', type: 'shelf' }],

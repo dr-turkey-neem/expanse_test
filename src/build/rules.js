@@ -6,7 +6,7 @@
 import { BUILD, BLOCK } from '../config.js';
 import { CELL, HALF, spaceAt } from '../world/layout.js';
 import { PIECES } from './catalog.js';
-import { axis, cellMid, openingsOf, wallEnds } from './model.js';
+import { axis, cellMid, openingsOf, wallEnds, wallHeight } from './model.js';
 
 /** What kind of land a point is on: plot, edge, plaza, tier, or null (the wild). */
 export function zoneAt(x, z) {
@@ -87,6 +87,7 @@ export function canPlace(world, pid, p) {
 /** A door or window fits if it stays inside its wall and clear of the others on it. */
 export function openingFits(world, wall, o) {
   const w = PIECES[o.type].size[0];
+  if (PIECES[o.type].hole[1] > wallHeight(wall) + 0.01) return false; // no doors in a parapet
   if (Math.abs(o.t) + w / 2 > wall.len / 2 - 0.04) return false;
   for (const other of openingsOf(world, wall.id)) {
     if (other.id === o.id) continue;
