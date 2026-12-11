@@ -70,7 +70,9 @@ export function createView(scene, world, onPieces = () => {}) {
     g.rotation.y = p.r;
     g.userData.pieceId = id;
     root.add(g);
-    objs.set(id, { g, inner, p });
+    const anims = []; // Felt Market pieces' moving parts (market-draw.js)
+    inner.traverse((q) => q.userData.anim && anims.push(q.userData.anim));
+    objs.set(id, { g, inner, p, anims });
     // built lamps light their room at dusk, like the plaza's
     const lampY = LAMP_Y[p.type] ?? PIECES[p.type].lamp;
     if (lampY) objs.get(id).lamp = addLamp(p.x, g.position.y + lampY, p.z, '#ffc878', p.type === 'floorLamp' ? 5 : 3.5, 'lamp');
@@ -267,6 +269,8 @@ export function createView(scene, world, onPieces = () => {}) {
       if (k < fall) { const u = k / fall; o.by = height * (1 - u * u); o.bs = 0; }
       else { const u = (k - fall) / (1 - fall); o.by = 0; o.bs = Math.sin(u * Math.PI) * (1 - u * 0.5) * squash; }
     }
+
+    for (const o of objs.values()) if (o.anims?.length) for (const f of o.anims) f(t, dt, o.g);
 
     // the picked piece floats a little
     for (const [id, o] of objs) {

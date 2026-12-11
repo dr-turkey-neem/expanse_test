@@ -21,6 +21,9 @@
 //   solid    whether people bump into it: false (walk through: rugs, flowers, banners), a number
 //            (a post this many meters round: a tree trunk, a pole), [[x, z, r], …] (posts where
 //            they stand, like a frame you walk under), or missing (its footprint)
+//   price    a Felt Market piece: unlock it once with this many coins ('market:<type>' in your
+//            owned list, kept by the server), then place it as often as you like
+//   blurb    a market piece's one line on its unlock card
 
 export const TABS = [
   { id: 'land', label: 'Land' },
@@ -28,6 +31,7 @@ export const TABS = [
   { id: 'furnish', label: 'Furnish' },
   { id: 'nature', label: 'Nature' },
   { id: 'catalog', label: 'Catalog' },
+  { id: 'market', label: 'Market' },
 ];
 
 export const PIECES = {
@@ -96,7 +100,21 @@ export const PIECES = {
   // ---- catalog: pieces that show experiences you picked (src/places/experiences.js); visitors play them from here ----
   shelf: { tab: 'catalog', label: 'Catalog shelf', size: [1.6, 0.4], height: 1.6, color: '#2f7d6d', craft: 'cardboard', picks: true },
   arcade: { tab: 'catalog', label: 'Arcade cabinet', size: [0.9, 0.8], height: 1.9, color: '#b8577a', craft: 'painted', picks: true },
+
+  // ---- the Felt Market: special pieces you unlock with coins (drawn in market-draw.js; prices in docs/decisions.md) ----
+  fairyLights: { tab: 'market', label: 'Fairy lights', price: 15, blurb: 'A string of felt bulbs on two posts. They glow at dusk.', size: [2.4, 0.3], height: 1.9, solid: [[-1.15, 0, 0.06], [1.15, 0, 0.06]], color: '#cf9558', craft: 'wood' },
+  windChimes: { tab: 'market', label: 'Wind chimes', price: 20, blurb: 'Clay chimes that sway in the breeze and ring softly.', size: [0.8, 0.8], height: 2.3, solid: 0.1, color: '#7fb0b8', craft: 'clay' },
+  wispStatue: { tab: 'market', label: 'Wisp statue', price: 35, blurb: 'A little clay wisp with a heart that glows your color.', size: [1.2, 1.2], height: 2.2, round: true, solid: 0.5, color: '#9ad9ff', craft: 'clay' },
+  windmill: { tab: 'market', label: 'Windmill', price: 45, blurb: 'A painted windmill whose felt sails never stop turning.', size: [2, 2], height: 4.6, solid: 0.8, color: '#e8dcc4', craft: 'painted' },
+  blossomTree: { tab: 'market', label: 'Cherry blossom', price: 60, blurb: 'A pink felt tree that lets its petals drift down.', size: [2.6, 2.6], height: 4.6, round: true, solid: 0.3, color: '#f2a7bf', craft: 'felt' },
+  koiPond: { tab: 'market', label: 'Koi pond', price: 75, blurb: 'A clay-rimmed pond that glows at dusk, with slow felt koi.', size: [3, 3], height: 0.4, round: true, solid: 1.4, color: '#bdb3a2', craft: 'clay' },
+  mushroomHouse: { tab: 'market', label: 'Mushroom house', price: 100, blurb: 'A giant felt mushroom with a door and lit round windows.', size: [3.2, 3.2], height: 4.2, round: true, solid: 1.4, color: '#d2493f', craft: 'felt' },
+  balloon: { tab: 'market', label: 'Hot-air balloon', price: 120, blurb: 'A striped balloon, tethered to your land, bobbing in the sky.', size: [2, 2], height: 7.5, solid: 0.2, color: '#e0a43c', craft: 'felt' },
 };
+
+/** Felt Market pieces, cheapest first; `marketId(type)` is what the server keeps in your owned list. */
+export const MARKET = Object.keys(PIECES).filter((k) => PIECES[k].price).sort((a, b) => PIECES[a].price - PIECES[b].price);
+export const marketId = (type) => `market:${type}`;
 
 /** Paint for the ground ('g' layer) and for floors ('f' layer). One letter per cell. */
 export const PAINTS = {
@@ -189,4 +207,5 @@ export const TRAY = {
   furnish: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'furnish').map((type) => ({ tool: 'place', type })),
   nature: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'nature').map((type) => ({ tool: 'place', type })),
   catalog: [{ tool: 'place', type: 'shelf' }, { tool: 'place', type: 'arcade' }],
+  market: MARKET.map((type) => ({ tool: 'place', type })),
 };

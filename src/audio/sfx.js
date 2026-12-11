@@ -148,6 +148,17 @@ export const SFX = {
     if (here) { ring(79, 0, 0.07); ring(84, 0.16, 0.07); }
     else ring(84, 0, 0.055);
   },
+  /** Felt Market wind chimes, now and then: two soft high notes. g: by distance. */
+  chime(g = 1) {
+    if (!gap('chime', 1500)) return;
+    const a = NOTE(pick(PENTA) + 12), b = NOTE(pick(PENTA) + 12);
+    tone({ f: a, d: 1.4, g: 0.03 * g }); tone({ f: a * 2.76, d: 0.5, g: 0.008 * g });
+    tone({ f: b, d: 1.2, g: 0.022 * g, t: 0.22 });
+  },
+  /** A Felt Market piece unlocked: a rising sparkle. */
+  unlock() {
+    [72, 76, 79, 84, 88].forEach((n, i) => { tone({ f: NOTE(n), d: 0.5, g: 0.05, t: i * 0.07 }); tone({ f: NOTE(n) * 2, d: 0.25, g: 0.015, t: i * 0.07 }); });
+  },
   /** A neighbor's speech bubble, near you: a tiny "bip-bup". g: by distance. */
   say(g = 1) {
     if (g <= 0.02 || !gap('say', 300)) return;
