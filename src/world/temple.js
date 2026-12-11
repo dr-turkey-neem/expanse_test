@@ -4,10 +4,13 @@
 // Everything here is still, so block.js merges it with the rest of the block (a few draws in all).
 // The moving parts (the bell, rising lanterns, the glow) are drawn by src/places/temple.js.
 import * as THREE from 'three';
-import { mat, add, box, cyl, ball, group, ground, tree, pine, bush, flowers, sign, halos } from './props.js';
+import { mat, add, box, cyl, ball, group, ground, tree, pine, bush, flowers, sign, halos, mergeStatic } from './props.js';
 import { craft, glowing } from './craft.js';
 import { addLamp } from './lightfx.js';
 import { TEMPLE, pathX, cushionAt } from './temple-plan.js';
+
+/** The hall's parts that lift away while you're inside (src/places/temple.js moves them): its front wall, the tops of its walls, and every roof. */
+export const hallParts = { upper: null };
 
 let M;
 function mats() {
@@ -157,37 +160,83 @@ export function buildTemple(root, colliders, r) {
     cyl(g, 0.45, 0.45, 0.22, m.plinth, H.x + cx, top + 0.11, cz, 12);
   }
   for (const cx of [-8.2, 8.2]) for (const cz of [H.z - 2, H.z + 2]) cyl(g, 0.3, 0.34, colH, m.red, H.x + cx, top + colH / 2, cz, 12);
-  box(g, 13, 4.4, 7, m.plaster, H.x, top + 2.2, H.z); // the inner hall
-  for (const [sx, w] of [[-4.6, 2.6], [0, 3.2], [4.6, 2.6]]) { // its paper screens, the middle one a door
-    add(g, new THREE.BoxGeometry(w, sx ? 3.0 : 3.6, 0.1), m.paper, H.x + sx, top + (sx ? 1.9 : 1.8), H.z + 3.52, { cast: false });
-    box(g, w + 0.25, 0.18, 0.2, m.redDark, H.x + sx, top + (sx ? 3.45 : 3.65), H.z + 3.55);
+  // the inner hall: walls you can go inside. Their low parts stay; the rest (and the roofs) lift off while you're in.
+  const up = new THREE.Group();
+  up.userData.dynamic = true; // not merged with the block: src/places/temple.js lifts it
+  g.add(up);
+  hallParts.upper = up;
+  const R = TEMPLE.room, low = 1.1, wallH = 4.4, t = 0.3;
+  const bz = R.z - R.d / 2 - t / 2, fz = R.z + R.d / 2 + t / 2, sxw = R.w / 2 + t / 2;
+  box(g, R.w + 2 * t, low, t, m.plaster, H.x, top + low / 2, bz); // back
+  box(up, R.w + 2 * t, wallH - low, t, m.plaster, H.x, top + low + (wallH - low) / 2, bz);
+  for (const s of [-1, 1]) {
+    box(g, t, low, R.d + 2 * t, m.plaster, H.x + s * sxw, top + low / 2, R.z);
+    box(up, t, wallH - low, R.d + 2 * t, m.plaster, H.x + s * sxw, top + low + (wallH - low) / 2, R.z);
+    const seg = R.w / 2 - R.door; // the front, either side of the door
+    box(g, seg + t, 0.35, t, m.plaster, H.x + s * (R.door + (seg + t) / 2), top + 0.175, fz);
+    box(up, seg + t, wallH - 0.35, t, m.plaster, H.x + s * (R.door + (seg + t) / 2), top + 0.35 + (wallH - 0.35) / 2, fz);
+    add(up, new THREE.BoxGeometry(0.1, 2.4, 4), m.paper, H.x + s * (sxw + 0.17), top + 2.4, R.z, { cast: false }); // side windows
   }
-  for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.1, 2.4, 4), m.paper, H.x + s * 6.52, top + 2, H.z, { cast: false });
-  box(g, H.w - 0.2, 0.55, H.d - 0.4, m.red, H.x, top + colH + 0.25, H.z); // beam
-  box(g, H.w + 0.4, 0.35, H.d + 0.4, mat.wood, H.x, top + colH + 0.7, H.z); // brackets
-  roof(g, H.x, top + colH + 0.85, H.z, H.w + 7, H.d + 6, 3.4);
+  box(up, R.door * 2 + 0.2, wallH - 3.6, t, m.plaster, H.x, top + 3.6 + (wallH - 3.6) / 2, fz); // over the door
+  for (const [sx, w] of [[-4.6, 2.6], [4.6, 2.6]]) { // paper screens either side of the door (the doors themselves slide: src/places/temple.js)
+    add(up, new THREE.BoxGeometry(w, 2.8, 0.1), m.paper, H.x + sx, top + 2.0, fz + 0.2, { cast: false });
+    box(up, w + 0.25, 0.18, 0.2, m.redDark, H.x + sx, top + 3.45, fz + 0.22);
+  }
+  box(up, R.door * 2 + 0.4, 0.2, 0.22, m.redDark, H.x, top + 3.7, fz + 0.2); // the door's lintel
+  // inside: a warm felt floor, a raised dais at the back, lanterns hanging, cushions facing the screen
+  const inside = ground(g, R.w, R.d, craft('felt', '#c98f5e', { tile: 1.6 }), R.x, R.z, top + 0.02);
+  inside.receiveShadow = true;
+  const D = TEMPLE.dais;
+  box(g, D.w, D.h, D.d, m.redDark, D.x, top + D.h / 2, D.z);
+  box(g, D.w + 0.3, 0.08, D.d + 0.2, m.roofTrim, D.x, top + D.h + 0.02, D.z, { cast: false });
+  box(g, 3.2, 0.06, 0.8, craft('felt', '#5a7fa8'), D.x, top + 0.04, D.z + D.d / 2 + 0.6, { cast: false }); // a runner up to the dais
+  for (const s of [-1, 1]) { // tall candle-stands either side of the dais
+    cyl(g, 0.08, 0.12, 1.3, m.bronze, D.x + s * 4.4, top + 0.65, D.z + 0.3, 8);
+    const fl = ball(g, 0.16, m.ember, D.x + s * 4.4, top + 1.42, D.z + 0.3, 1, { cast: false });
+    fl.scale.y = 1.5;
+  }
+  for (const [lx, lz] of [[-3.6, -110.2], [0, -110.8], [3.6, -110.2], [-2, -113], [2, -113]]) eaveLantern(g, H.x + lx, top + 3.2, lz, 0.8);
+  for (let k = 0; k < TEMPLE.seats - TEMPLE.cushions; k++) {
+    const c = cushionAt(TEMPLE.cushions + k);
+    const cu = add(g, new THREE.CylinderGeometry(0.5, 0.55, 0.22, 14), m.cushion[(k * 2 + 1) % 6], c.x, top + 0.12, c.z);
+    cu.scale.z = 0.85;
+    ball(g, 0.06, m.gold, c.x, top + 0.25, c.z, 0);
+  }
+  addLamp(R.x, top + 2.6, R.z, '#ffbf70', 9, 'lamp');
+  box(up, H.w - 0.2, 0.55, H.d - 0.4, m.red, H.x, top + colH + 0.25, H.z); // beam
+  box(up, H.w + 0.4, 0.35, H.d + 0.4, mat.wood, H.x, top + colH + 0.7, H.z); // brackets
+  roof(up, H.x, top + colH + 0.85, H.z, H.w + 7, H.d + 6, 3.4);
   // second storey
   const y2 = top + colH + 2.4;
-  box(g, 10, 2.8, 6.4, m.plaster, H.x, y2 + 1.4, H.z);
-  for (const sx of [-3, 0, 3]) add(g, new THREE.BoxGeometry(2, 1.6, 0.1), m.paper, H.x + sx, y2 + 1.5, H.z + 3.22, { cast: false });
-  for (const sx of [-5, 5]) for (const sz of [-3.2, 3.2]) cyl(g, 0.24, 0.24, 2.8, m.red, H.x + sx, y2 + 1.4, H.z + sz, 10);
-  box(g, 11, 0.3, 7.4, mat.wood, H.x, y2 + 2.95, H.z);
-  roof(g, H.x, y2 + 3.05, H.z, 15.5, 11, 2.8);
+  box(up, 10, 2.8, 6.4, m.plaster, H.x, y2 + 1.4, H.z);
+  for (const sx of [-3, 0, 3]) add(up, new THREE.BoxGeometry(2, 1.6, 0.1), m.paper, H.x + sx, y2 + 1.5, H.z + 3.22, { cast: false });
+  for (const sx of [-5, 5]) for (const sz of [-3.2, 3.2]) cyl(up, 0.24, 0.24, 2.8, m.red, H.x + sx, y2 + 1.4, H.z + sz, 10);
+  box(up, 11, 0.3, 7.4, mat.wood, H.x, y2 + 2.95, H.z);
+  roof(up, H.x, y2 + 3.05, H.z, 15.5, 11, 2.8);
   // third storey and the spire
   const y3 = y2 + 4.3;
-  box(g, 5.6, 2.1, 4.2, m.plaster, H.x, y3 + 1.05, H.z);
-  add(g, new THREE.BoxGeometry(2.4, 1.2, 0.1), m.paper, H.x, y3 + 1.1, H.z + 2.12, { cast: false });
-  box(g, 6.2, 0.26, 4.8, mat.wood, H.x, y3 + 2.2, H.z);
-  roof(g, H.x, y3 + 2.3, H.z, 9.5, 7.2, 2.6);
-  cyl(g, 0.1, 0.14, 3, m.bronze, H.x, y3 + 6.1, H.z, 8);
-  for (let k = 0; k < 4; k++) ball(g, 0.42 - k * 0.07, m.gold, H.x, y3 + 5.2 + k * 0.6, H.z, 1);
+  box(up, 5.6, 2.1, 4.2, m.plaster, H.x, y3 + 1.05, H.z);
+  add(up, new THREE.BoxGeometry(2.4, 1.2, 0.1), m.paper, H.x, y3 + 1.1, H.z + 2.12, { cast: false });
+  box(up, 6.2, 0.26, 4.8, mat.wood, H.x, y3 + 2.2, H.z);
+  roof(up, H.x, y3 + 2.3, H.z, 9.5, 7.2, 2.6);
+  cyl(up, 0.1, 0.14, 3, m.bronze, H.x, y3 + 6.1, H.z, 8);
+  for (let k = 0; k < 4; k++) ball(up, 0.42 - k * 0.07, m.gold, H.x, y3 + 5.2 + k * 0.6, H.z, 1);
+  mergeStatic(up); // a few draws, still: it only ever moves as one
   // eave lanterns along the front and at the corners
   for (const ex of [-9.5, -5.5, 5.5, 9.5]) eaveLantern(g, H.x + ex, top + colH - 0.2, front + 1.6);
-  for (const ex of [-6, 6]) eaveLantern(g, H.x + ex, y2 + 2.1, H.z + 4.6, 0.85);
   addLamp(H.x, top + 2, front + 2, '#ffbf70', 12, 'lamp');
   addLamp(H.x - 7, top + 2, front + 1.5, '#ffbf70', 8, 'lamp');
   addLamp(H.x + 7, top + 2, front + 1.5, '#ffbf70', 8, 'lamp');
-  for (let k = -3; k <= 3; k++) colliders.push({ x: H.x + k * 3, z: H.z - 0.5, r: 6.6 - Math.abs(k) * 0.35 });
+  // what stops you: the columns, the room's walls (but not its door) and the dais
+  for (const cx of colXs) for (const cz of [front - 0.6, H.z - H.d / 2 + 0.6]) colliders.push({ x: H.x + cx, z: cz, r: 0.35 });
+  for (const cx of [-8.2, 8.2]) for (const cz of [H.z - 2, H.z + 2]) colliders.push({ x: H.x + cx, z: cz, r: 0.35 });
+  const post = (x, z) => colliders.push({ x, z, r: 0.12 });
+  for (let x = -R.w / 2 - 0.15; x <= R.w / 2 + 0.16; x += 0.5) {
+    post(H.x + x, bz);
+    if (Math.abs(x) > R.door + 0.1) post(H.x + x, fz);
+  }
+  for (let z = -R.d / 2 - 0.15; z <= R.d / 2 + 0.16; z += 0.5) for (const s of [-1, 1]) post(H.x + s * sxw, R.z + z);
+  for (let x = -D.w / 2 + 0.6; x <= D.w / 2 - 0.5; x += 1) colliders.push({ x: D.x + x, z: D.z, r: 0.62 });
 
   // ---------- the bell's pavilion (the bell itself hangs in src/places/temple.js) ----------
   const B = TEMPLE.bell;
