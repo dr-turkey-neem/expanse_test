@@ -151,7 +151,7 @@ export function createInvite({ net, me, you, others, builder, place }) {
       rows.push(`<li><i class="iv-dot" style="--c:${esc(a.color)}"></i><span class="iv-who"><b>${esc(a.name)}</b><small>${a.neighbor ? 'Neighbor' : plotWord(a.pid)}</small></span><button class="iv-go" data-go="${esc(id)}">Go to</button></li>`);
     }
     const n = 1 + [...others.values()].filter((a) => !a.neighbor).length; // like the HUD count, neighbors aren't counted as people
-    return `<h3>${n === 1 ? 'Just you here' : `${n} here`}</h3><ul>${rows.join('')}</ul>${n === 1 ? '<p>Nobody else is here yet.</p>' : ''}<button class="iv-main gold" data-act="invite">Invite a friend</button>`;
+    return `<h3>${n === 1 ? 'Just you here' : `${n} here`}</h3><ul>${rows.join('')}</ul>${n === 1 ? (others.size ? '<p>Only the neighbors so far. Invite a friend to move in!</p>' : '<p>Nobody else is here yet.</p>') : ''}<button class="iv-main gold" data-act="invite">Invite a friend</button>`;
   }
   let chase = 0;
   function goTo(id) {

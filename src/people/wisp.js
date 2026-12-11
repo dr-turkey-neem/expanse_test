@@ -262,6 +262,7 @@ export function trailWisp(f, a, t, dt) {
 
   if (tr.kind === 'ribbon') {
     const pts = tr.pts;
+    if (pts.length && Math.hypot(head.x - pts[pts.length - 1].x, head.z - pts[pts.length - 1].z) > 6) pts.length = 0; // they popped somewhere new: no streak across the block
     const last = pts[pts.length - 1];
     if (!last || Math.hypot(head.x - last.x, head.z - last.z) > 0.06) pts.push({ x: head.x, y: head.y, z: head.z, age: 0 });
     else { last.x = head.x; last.y = head.y; last.z = head.z; last.age = 0; }
