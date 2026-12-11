@@ -10,6 +10,7 @@ import { PIECES } from '../src/build/catalog.js';
 import { BLOCK, BODIES, COINS } from '../src/config.js';
 import { Fortune } from './fortune.js';
 import { Play } from './play.js';
+import { Neighbors } from './neighbors.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -34,6 +35,7 @@ export class Block extends Server {
   async onStart() {
     const s = this.ctx.storage;
     this.world = emptyWorld();
+    this.neighbors = new Neighbors(this); // agent neighbors in empty plots (server/neighbors.js)
     const plots = await s.get('plots');
     if (plots) Object.assign(this.world.plots, plots);
     for (const p of (await s.list({ prefix: 'pc:' })).values()) this.world.pieces.set(p.id, p);
@@ -55,7 +57,9 @@ export class Block extends Server {
   onConnect(conn) {
     const players = [];
     for (const c of this.getConnections()) if (c.id !== conn.id && c.state?.name) players.push({ id: c.id, ...c.state });
+    players.push(...this.neighbors.list());
     conn.send(JSON.stringify({ t: 'welcome', you: conn.id, players }));
+    this.neighbors.catchUp(conn);
   }
 
   async onMessage(conn, raw) {
@@ -100,6 +104,7 @@ export class Block extends Server {
     if (first) {
       this.sendCoins(pid, {}, conn);
       if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
+      this.neighbors.wake();
     }
     const via = first ? clean(m.via, 24) : ''; // whose invite link brought them: that player gets a "Ben is here!" note
     this.broadcast(JSON.stringify({ t: 'join', p: { id: conn.id, ...state }, ...(via && { via }) }), [conn.id]);
@@ -121,6 +126,7 @@ export class Block extends Server {
     pl.name = conn.state.name;
     await this.savePlots();
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
+    await this.neighbors.claimed(id, pid, pl.name); // a neighbor living there hands it over
   }
 
   /** Opens the next expansion tier of your plot, in order, if you can pay for it. */
@@ -209,6 +215,7 @@ export class Block extends Server {
     const here = new Map(); // pid → where they are; two tabs of one player count once
     for (const c of this.getConnections()) if (c.state?.pid && !here.has(c.state.pid)) here.set(c.state.pid, c.state);
     if (!here.size) return;
+    this.neighbors.wake();
     await this.earn(here, COINS.tick);
     await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
   }

@@ -13,6 +13,7 @@ import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
 import { createInvite, INVITED_BY } from './invite.js';
+import { markNeighbor, neighborSays } from './people/neighbors.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -62,6 +63,7 @@ let invite = null; // the Invite button, arriving from an invite, who's here (sr
 const others = new Map();
 if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
+const people = () => 1 + [...others.values()].filter((a) => !a.neighbor).length; // the "here" count leaves neighbors out
 function addOther(p) {
   if (others.has(p.id)) return updateOther(p);
   const a = makePerson(scene, p, p.x, p.z);
@@ -73,8 +75,9 @@ function addOther(p) {
   a.label.className = 'label';
   a.label.textContent = p.name;
   labels.append(a.label);
+  if (p.neighbor) markNeighbor(a, p); // an agent neighbor the block runs (server/neighbors.js)
   others.set(p.id, a);
-  hud.setCount(others.size + 1);
+  hud.setCount(people());
 }
 function updateOther(p) {
   const a = others.get(p.id);
@@ -88,7 +91,7 @@ function updateOther(p) {
 const net = connect(
   { profile: () => me, pos: () => you.root.position, heading: () => you.heading, via: () => invite?.via() },
   {
-    welcome(m) { for (const p of m.players) addOther(p); hud.setCount(others.size + 1); invite?.onWelcome(m); },
+    welcome(m) { for (const p of m.players) addOther(p); hud.setCount(people()); invite?.onWelcome(m); },
     join(p, m) { addOther(p); invite?.onJoin(p, m); },
     leave(id) {
       const a = others.get(id);
@@ -96,7 +99,7 @@ const net = connect(
       removePerson(a);
       a.label.remove();
       others.delete(id);
-      hud.setCount(others.size + 1);
+      hud.setCount(people());
       invite?.refresh();
     },
     pose(m) {
@@ -104,11 +107,11 @@ const net = connect(
       if (!a) return;
       a.target = new THREE.Vector3(m.x, 0, m.z);
       if (a.root.position.distanceTo(a.target) > 30) a.root.position.copy(a.target); // they arrived beside someone: appear there, don't glide across the block
-      a.maxSpeed = Math.max(MOVE.walk, (m.s || 0) * 1.15);
+      a.maxSpeed = a.neighbor ? m.s || MOVE.walk : Math.max(MOVE.walk, (m.s || 0) * 1.15); // neighbors stroll at the pace they were sent
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
   },
 );
 wallet.connect(net);
