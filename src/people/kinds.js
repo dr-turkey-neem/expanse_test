@@ -11,6 +11,9 @@ export const KINDS = {
   grownup: { label: 'Grown-up', blurb: 'Sims proportions' },
 };
 
+/** Bodies that aren't for players, registered elsewhere (src/people/npcs.js): kind → { build(f, a), animate(f, a, t, dt) }. */
+export const EXTRA_FORMS = {};
+
 export const COLORS = ['#2f7d6d', '#c9824f', '#b8577a', '#3b5b92', '#e0a43c', '#7a5bb5', '#d9534f', '#5c9b4a', '#4fb3bf', '#d8e2f0'];
 
 const SKIN = ['#f0c8a8', '#d9a07a', '#b97a52', '#8d5a3b', '#5e3a24'];
@@ -106,12 +109,14 @@ function animateHuman(f, a) {
 
 function buildForm(a, kind) {
   const f = { kind, body: new THREE.Group(), parts: null, height: 1.6 };
-  if (kind === 'wisp') buildWisp(f, a, a.look);
+  if (EXTRA_FORMS[kind]) EXTRA_FORMS[kind].build(f, a);
+  else if (kind === 'wisp') buildWisp(f, a, a.look);
   else buildHuman(f, a, PROPS[kind] || PROPS.grownup);
   return f;
 }
 
 function animateForm(f, a, t, dt) {
+  if (EXTRA_FORMS[f.kind]) return EXTRA_FORMS[f.kind].animate(f, a, t, dt);
   if (f.kind === 'wisp') {
     f.body.position.y = 0;
     f.body.rotation.set(0, 0, 0);
@@ -142,7 +147,7 @@ export function makePerson(scene, profile, x = 0, z = 0) {
  * form, 'unlock' for the bigger moment the first time a body is grown.
  */
 export function dressPerson(a, { name = a.name, kind = a.kind, color = a.color, look = a.look }, how = null) {
-  Object.assign(a, { name, kind: KINDS[kind] ? kind : 'wisp', color, look: cleanLook(look) });
+  Object.assign(a, { name, kind: KINDS[kind] || EXTRA_FORMS[kind] ? kind : 'wisp', color, look: cleanLook(look) });
   const next = buildForm(a, a.kind);
   const old = a.form;
   if (old && how) {
