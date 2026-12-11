@@ -14,6 +14,9 @@ import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
+import { createBubbles } from './places/bubble.js';
+import { createBall } from './places/ball.js';
+import { createTag } from './places/tag.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -60,6 +63,7 @@ let builder = null; // the building tools (src/build/), made once the camera exi
 let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
 let catalog = null; // The Catalog in the plaza and the shelves in plots (src/places/catalog.js)
 let invite = null; // the Invite button, arriving from an invite, who's here (src/invite.js)
+let ball = null, tag = null; // the plaza's live games: Felt ball and Wisp tag (src/places/ball.js, tag.js)
 const others = new Map();
 if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
@@ -111,7 +115,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); ball?.onMessage(m); tag?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -137,6 +141,9 @@ hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
 fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
 catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
+const bubbles = createBubbles({ labels, camera, viewport });
+ball = createBall({ scene, net, you, others, colliders, bubbles });
+tag = createTag({ scene, net, you, others, colliders, bubbles, blocked: () => builder.active || fortune.active || catalog.active });
 invite = createInvite({
   net, me, you, others, builder,
   place(x, z, heading) { // arrive somewhere at once; the camera comes along
@@ -186,7 +193,7 @@ wallet.onChange(() => {
 
 // ---------- the coin moment: a little "+2" rises from you ----------
 const pops = [];
-const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', play: 'a game', dev: 'a gift' };
+const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', play: 'a game', dev: 'a gift', goal: 'a goal', tag: 'won tag' };
 wallet.onEarn((n, why) => {
   const el = document.createElement('div');
   el.className = 'coinpop';
@@ -276,6 +283,9 @@ function frame() {
   builder.update(dt, t, dist);
   fortune.update(dt, t);
   catalog.update(dt, t);
+  ball.update(dt, t);
+  tag.update(dt, t);
+  bubbles.update();
   if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));

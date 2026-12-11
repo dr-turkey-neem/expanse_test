@@ -11,6 +11,8 @@ import { BLOCK, BODIES, COINS } from '../src/config.js';
 import { Fortune } from './fortune.js';
 import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
+import { Ball } from './ball.js';
+import { Tag } from './tag.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -60,7 +62,11 @@ export class Block extends Server {
     players.push(...this.neighbors.list());
     conn.send(JSON.stringify({ t: 'welcome', you: conn.id, players }));
     this.neighbors.catchUp(conn);
+    this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
+    this.games().tag.catchUp(conn);
   }
+
+  games() { return { ball: (this.ball ??= new Ball(this)), tag: (this.tag ??= new Tag(this)) }; }
 
   async onMessage(conn, raw) {
     let m;
@@ -70,6 +76,7 @@ export class Block extends Server {
       const p = { x: +m.x || 0, z: +m.z || 0, h: +m.h || 0, s: +m.s || 0 };
       conn.setState({ ...conn.state, ...p });
       this.broadcast(JSON.stringify({ t: 'pose', id: conn.id, ...p }), [conn.id]);
+      this.games().ball.wake(); // someone moving near the plaza wakes the ball
       return;
     }
     if (m.t === 'emote' && conn.state && EMOTES.has(m.e)) {
@@ -84,6 +91,8 @@ export class Block extends Server {
     if (m.t === 'gift') return this.pay(pid, COINS.devGift, 'dev'); // the dev "+coins" button
     if (m.t === 'ops' && Array.isArray(m.ops)) return this.ops(conn, pid, m.ops.slice(0, 500));
     if (m.t === 'fortune') return (this.fortune ??= new Fortune(this)).message(conn, pid, m); // the fortune teller (server/fortune.js)
+    if (m.t === 'ball') return this.games().ball.message(conn, m); // Felt ball (server/ball.js)
+    if (m.t === 'tag') return this.games().tag.message(conn, m); // Wisp tag (server/tag.js)
     if (m.t === 'play') return (this.play ??= new Play(this)).message(conn, pid, m); // the catalog's small games (server/play.js)
   }
 
@@ -342,6 +351,7 @@ export class Block extends Server {
 
   async onClose(conn) {
     this.broadcast(JSON.stringify({ t: 'leave', id: conn.id }), [conn.id]);
+    this.ball?.close(conn);
     await (this.fortune ??= new Fortune(this)).close(conn);
   }
 }

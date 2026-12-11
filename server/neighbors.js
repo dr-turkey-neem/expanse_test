@@ -212,6 +212,8 @@ export class Neighbors {
 
   leave(n, now) {
     n.leaving = now + 3500;
+    n.game = null; // done playing
+    n.pace = 0;
     this.say(n, n.folk.lines.leaving, true);
     this.emote(n, n.folk.wave);
     n.leg = null;
@@ -227,6 +229,7 @@ export class Neighbors {
 
   think(n, people, now) {
     this.where(n, now);
+    if (n.game) { if (!n.leaving) this.stepWalk(n, now); return; } // playing in the plaza (server/ball.js, server/tag.js): the game steers
     if (n.leaving || now < n.busyUntil) return;
     const walking = this.stepWalk(n, now);
 
@@ -310,7 +313,7 @@ export class Neighbors {
   where(n, now) {
     const l = n.leg;
     if (!l) return;
-    const k = Math.min(1, (now - l.t0) / l.dur);
+    const k = l.dur > 0 ? Math.min(1, (now - l.t0) / l.dur) : 1;
     n.x = l.x0 + (l.x1 - l.x0) * k;
     n.z = l.z0 + (l.z1 - l.z0) * k;
   }
@@ -325,7 +328,7 @@ export class Neighbors {
       return false;
     }
     const d = Math.hypot(next[0] - n.x, next[1] - n.z);
-    n.leg = { x0: n.x, z0: n.z, x1: next[0], z1: next[1], t0: now, dur: (d / M.walk) * 1000 + 250 };
+    n.leg = { x0: n.x, z0: n.z, x1: next[0], z1: next[1], t0: now, dur: (d / (n.pace || M.walk)) * 1000 + (n.pace ? 60 : 250) };
     n.wasWalking = true;
     n.h = Math.atan2(next[0] - n.x, next[1] - n.z);
     this.b.broadcast(JSON.stringify(this.poseMsg(n, next[0], next[1])));
@@ -662,7 +665,7 @@ export class Neighbors {
     return { id: n.id, name: n.folk.name, kind: 'wisp', look: n.folk.look, color: n.folk.color, x: +n.x.toFixed(2), z: +n.z.toFixed(2), h: +n.h.toFixed(2), neighbor: true };
   }
 
-  poseMsg(n, x, z, s = M.walk) {
+  poseMsg(n, x, z, s = n.pace || M.walk) {
     return { t: 'pose', id: n.id, x: +x.toFixed(2), z: +z.toFixed(2), h: +n.h.toFixed(2), s, neighbor: true };
   }
 

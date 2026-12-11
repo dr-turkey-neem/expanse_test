@@ -33,6 +33,12 @@ export function connect(me, handlers) {
   const room = new URLSearchParams(location.search).get('block') || BLOCK.room;
   const socket = new PartySocket({ host: location.host, party: 'block', room, id: tabId() });
   let last = { x: NaN, z: NaN, h: NaN }, lastSent = 0;
+  // ?lag=300 (dev only): every message waits half of that each way, to feel the live server's latency locally
+  const lag = import.meta.env.DEV ? +new URLSearchParams(location.search).get('lag') || 0 : 0;
+  if (lag) {
+    const send = socket.send.bind(socket);
+    socket.send = (d) => setTimeout(() => send(d), lag / 2);
+  }
 
   // `me.profile()` is read each time, so a changed name, form or look goes out with the next hello
   const hello = () => {
@@ -42,7 +48,8 @@ export function connect(me, handlers) {
   };
   socket.addEventListener('open', () => { hello(); handlers.status?.('online'); });
   socket.addEventListener('close', () => handlers.status?.('reconnecting'));
-  socket.addEventListener('message', (e) => {
+  socket.addEventListener('message', (e) => (lag ? setTimeout(() => onMsg(e), lag / 2) : onMsg(e)));
+  const onMsg = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'welcome') handlers.welcome?.(m);
@@ -51,7 +58,7 @@ export function connect(me, handlers) {
     else if (m.t === 'pose') handlers.pose?.(m);
     else if (m.t === 'emote') handlers.emote?.(m);
     else handlers.message?.(m); // world, plot, ops, fix: the building tools
-  });
+  };
 
   return {
     room,
