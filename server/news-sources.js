@@ -13,8 +13,8 @@
 // words rather than edited headlines, so it's off until someone picks a feed they trust.
 
 export const SOURCES = [
-  { name: 'BBC News', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', kind: 'rss', take: 3, on: false } // off for now: too heavy for the plaza (Jose, 2026-12-11),
-  { name: 'NPR', url: 'https://feeds.npr.org/1001/rss.xml', kind: 'rss', take: 3, on: false } // off for now, as above,
+  { name: 'BBC News', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', kind: 'rss', take: 3, on: false }, // off for now: too heavy for the plaza (Jose, 2026-12-11)
+  { name: 'NPR', url: 'https://feeds.npr.org/1001/rss.xml', kind: 'rss', take: 3, on: false }, // off for now, as above
   { name: 'BBC Tech', url: 'https://feeds.bbci.co.uk/news/technology/rss.xml', kind: 'rss', take: 3 },
   { name: 'The Verge', url: 'https://www.theverge.com/rss/index.xml', kind: 'rss', take: 3 },
   { name: 'Hacker News', url: 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10', kind: 'hn', take: 4 },
