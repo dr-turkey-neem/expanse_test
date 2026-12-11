@@ -13,6 +13,7 @@ import { createWallsUI } from './walls-ui.js';
 import { drawPiece, drawCells, LOOKS } from './draw.js';
 import { createUI } from './ui.js';
 import { createKitsUI, levelName } from './kits-ui.js';
+import { createMarketUI, isLocked } from './market-ui.js';
 import { createCamera } from './camera.js';
 import { createLand } from './land.js';
 import { createPoof } from './poof.js';
@@ -235,6 +236,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (!active) return;
     active = false;
     disarm();
+    marketUI.close();
     select(null);
     clearFloorSel();
     cancelGesture();
@@ -267,7 +269,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (nt) list.unshift({ tool: 'land', key: 'land', label: `More land · tier ${nt.n} · ${nt.price}`, cls: 'land', icon: '＋' });
     ui.setItems(list);
     ui.setArmed(tool ? itemKey(tool) : null);
-    if (id === 'catalog') ui.setHint('Put up a shelf or a cabinet, tap it, then "Pick experiences": visitors play them from here.');
+    marketUI.decorate(id === 'market' ? list : []);
+    if (id !== 'market') marketUI.close();
+    if (id === 'market') ui.setHint('The Felt Market: special pieces. Unlock one with coins, then place it as often as you like.');
+    else if (id === 'catalog') ui.setHint('Put up a shelf or a cabinet, tap it, then "Pick experiences": visitors play them from here.');
     else ui.setHint(tool ? hintFor[hintKey(tool)] : hintFor.idle);
     renderThumbs(list);
   }
@@ -279,6 +284,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       return;
     }
     if (tool && itemKey(tool) === itemKey(it)) return disarm();
+    if (it.type && isLocked(it.type)) return marketUI.offer(it.type, thumbs.get(it.type)); // a Felt Market piece you haven't unlocked
     select(null);
     clearFloorSel();
     hideGhosts();
@@ -1223,6 +1229,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       const sx = e.clientX, sy = e.clientY, trayTop = ui.tray.getBoundingClientRect().top;
       let dragging = false;
       const move = (ev) => {
+        if (it.type && isLocked(it.type)) return;
         if (!dragging && ev.clientY < trayTop - 4 && Math.abs(ev.clientY - sy) > 12) {
           dragging = true;
           if (!tool || itemKey(tool) !== itemKey(it)) arm(it);
@@ -1260,6 +1267,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     level: (n) => setLevel(n),
   });
   kitsUI.setKit(kit);
+  const marketUI = createMarketUI(ui.tray, { unlocked: (type) => { if (active && tab === 'market') arm({ tool: 'place', type }); } });
   // ---------- how you see walls: up, cutaway, down (yours alone, remembered) ----------
   const wallsUI = createWallsUI((m) => view.setWallView(m), (label) => toast(label));
 

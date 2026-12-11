@@ -209,13 +209,15 @@ export class Block extends Server {
   async buy(conn, pid, item, req) {
     const reply = (r) => conn.send(JSON.stringify({ t: 'reply', req, ...r }));
     const kind = typeof item === 'string' && item.startsWith('body:') ? item.slice(5) : '';
-    if (!Object.hasOwn(BODIES, kind)) return reply({ ok: false, msg: "That isn't for sale." });
+    const piece = typeof item === 'string' && item.startsWith('market:') ? item.slice(7) : ''; // a Felt Market piece
+    const price = Object.hasOwn(BODIES, kind) ? BODIES[kind] : Object.hasOwn(PIECES, piece) ? PIECES[piece].price : 0;
+    if (!(price > 0)) return reply({ ok: false, msg: "That isn't for sale." });
     const w = this.wallet(pid);
     if (w.owned.includes(item)) return reply({ ok: true });
-    const r = this.take(pid, BODIES[kind]);
+    const r = this.take(pid, price);
     if (!r.ok) return reply(r);
     w.owned.push(item);
-    await this.saveWallets([pid], { spent: BODIES[kind], why: item });
+    await this.saveWallets([pid], { spent: price, why: item });
     reply({ ok: true });
   }
 
@@ -303,7 +305,8 @@ export class Block extends Server {
         const old = w.pieces.get(p.id);
         if (old && old.type !== p.type) { fix.push({ o: 'put', p: old }); continue; }
         p.owner = old?.owner || pid;
-        if ((old && !canEdit(w, pid, old)) || !canPlace(w, pid, p)) {
+        const locked = !old && PIECES[p.type].price && !this.wallet(pid).owned.includes(`market:${p.type}`); // a Felt Market piece you haven't unlocked
+        if (locked || (old && !canEdit(w, pid, old)) || !canPlace(w, pid, p)) {
           fix.push(old ? { o: 'put', p: old } : { o: 'del', id: p.id });
           continue;
         }

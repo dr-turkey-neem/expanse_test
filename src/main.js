@@ -11,6 +11,7 @@ import { createPanel } from './panel.js';
 import { saveProfile, cleanProfile, ownsForm } from './profile.js';
 import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
+import { createMarketTag } from './build/market-tag.js';
 import { createCatalog } from './places/catalog.js';
 import { createNews } from './places/news.js';
 import { createInvite, INVITED_BY } from './invite.js';
@@ -142,6 +143,7 @@ renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive
 renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
 hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
+const marketTag = createMarketTag({ camera, viewport, you, builder, me: () => me }); // "From the Felt Market" over others' special pieces
 fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
 catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
 news = createNews({ scene, net, you, blocked: () => builder.active || fortune.active || catalog.active });
@@ -289,6 +291,7 @@ function frame() {
   fortune.update(dt, t);
   catalog.update(dt, t);
   news.update(dt, t);
+  marketTag.update(dt);
   ball.update(dt, t);
   tag.update(dt, t);
   bubbles.update();

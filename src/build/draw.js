@@ -14,6 +14,7 @@ import { cellMid, wallHeight } from './model.js';
 import { LEVELS } from './catalog.js';
 import { BY_ID } from '../places/experiences.js';
 import { coverMaterial } from '../places/cover-mat.js';
+import { MARKET_DRAW } from './market-draw.js';
 
 // ---------- materials ----------
 let fam = 'painted'; // the craft of the piece being drawn (set by drawPiece)
@@ -917,7 +918,7 @@ export function drawPiece(p, openings = []) {
   const def = PIECES[p.type];
   if (!p.color && def.color) p = { ...p, color: def.color };
   fam = def?.craft || 'painted';
-  const g = def.kind === 'wall' ? drawWall(p, openings) : (DRAW[p.type] || DRAW.rock)(p);
+  const g = def.kind === 'wall' ? drawWall(p, openings) : (DRAW[p.type] || MARKET_DRAW[p.type] || DRAW.rock)(p);
   mergeStatic(g); // one mesh per material: a tall glass tower stays a few hundred draws
   return g;
 }
