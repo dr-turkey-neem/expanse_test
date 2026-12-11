@@ -230,17 +230,8 @@ export function storefront(p, x, z, rot) {
   box(g, 5.2, 0.15, 2.8, mat.trimDark, 0, 2.9, 0);
   const aw = box(g, 5.2, 0.06, 1.4, mat.awning, 0, 2.55, 1.6);
   aw.rotation.x = 0.35;
-  const titles = [
-    ['Moss Racers', 'race snails · 4 players', '#2f7d6d', '#f3ead8'],
-    ['Lantern Street', 'night market sim', '#3b5b92', '#f6e7b8'],
-    ['Tiny Ferry', 'co-op puzzle', '#c9824f', '#fff6e6'],
-  ];
-  titles.forEach(([t, s, bg, fg], i) => {
-    signBox(g, 1.15, 1.55, 0.05, faced(mat.trim, label(t, { sub: s, bg, fg, w: 384, h: 512 })), -1.45 + i * 1.45, 1.35, -0.97);
-  });
-  signBox(g, 2.4, 0.6, 0.08, faced(mat.trim, label('The Shop', { sub: 'try something new', w: 512, h: 160 })), 0, 3.35, 0.2);
-  box(g, 1.6, 0.9, 0.7, mat.wood, 0, 0.45, 0.4);
-  for (let i = 0; i < 6; i++) box(g, 0.18, 0.28, 0.24, mat.catalog[i], -0.6 + i * 0.24, 1.04, 0.4);
+  // the catalog's posters hang in its window and lean on a rack out front: src/places/catalog.js puts them there, so they can be tapped
+  signBox(g, 2.4, 0.6, 0.08, faced(mat.trim, label('The Catalog', { sub: 'a few good things to play', w: 512, h: 160 })), 0, 3.35, 0.2);
   return g;
 }
 

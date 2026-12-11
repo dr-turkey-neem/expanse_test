@@ -213,3 +213,34 @@ export function paper(ctx, r, x, y, w, h, color = '#f3e8d0', rad = 18) {
   ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
+
+/**
+ * A felt piece drawn in canvas pixels (felt() above works in unit shapes): `shape(ctx, d)` draws the
+ * outline shrunk by d pixels, so the stitch can run a fixed distance inside the edge. `box` is
+ * [x, y, w, h] around it, for the fibers.
+ */
+export function patch(ctx, r, shape, box, color, { thread = null, stitch = true, shadow = true, inset = 5, fiber = 1 } = {}) {
+  ctx.save();
+  if (shadow) {
+    ctx.shadowColor = 'rgba(40,22,12,0.38)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2.5;
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  shape(ctx, 0);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.save();
+  ctx.clip();
+  if (fiber) fibers(ctx, box[0], box[1], box[2], box[3], color, r, fiber);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = shade(color, -0.18);
+  ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  shape(ctx, 0);
+  ctx.stroke();
+  ctx.restore();
+  if (stitch) sew(ctx, (c) => shape(c, inset), thread || shade(color, 0.55), 1.5, [4.5, 3.5]);
+  ctx.restore();
+}

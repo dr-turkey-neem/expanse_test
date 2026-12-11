@@ -11,6 +11,7 @@
 //   kind     'object' (default), 'wall' (drawn like a pen), 'opening' (snaps into a wall)
 //   hole     openings: the gap they cut in a wall, [bottom, top] in meters
 //   kit      which building kit offers it (KITS below); kits only sort the tray, mixing is fine
+//   picks    a catalog piece: it shows experiences its owner picks (ids from src/places/experiences.js)
 //   craft    what it's made of (src/world/craft.js): felt, clay, wood, painted, cardboard,
 //            knit, paper, cork. Mixing them is how a plot gets its own handmade character.
 
@@ -85,8 +86,9 @@ export const PIECES = {
   hedge: { tab: 'nature', label: 'Hedge', size: [2, 0.6], height: 1.0, color: '#5f8a4a', craft: 'stitch' },
   reeds: { tab: 'nature', label: 'Reeds', size: [0.8, 0.8], height: 1.0, color: '#8a9a4a', craft: 'felt' },
 
-  // ---- catalog (placeholder until day 4) ----
-  shelf: { tab: 'catalog', label: 'Catalog shelf', size: [1.6, 0.4], height: 1.6, color: '#2f7d6d', craft: 'cardboard' },
+  // ---- catalog: pieces that show experiences you picked (src/places/experiences.js); visitors play them from here ----
+  shelf: { tab: 'catalog', label: 'Catalog shelf', size: [1.6, 0.4], height: 1.6, color: '#2f7d6d', craft: 'cardboard', picks: true },
+  arcade: { tab: 'catalog', label: 'Arcade cabinet', size: [0.9, 0.8], height: 1.9, color: '#b8577a', craft: 'painted', picks: true },
 };
 
 /** Paint for the ground ('g' layer) and for floors ('f' layer). One letter per cell. */
@@ -179,5 +181,5 @@ export const TRAY = {
   build: KITS.cottage.tray, // the Build tab shows the chosen kit's tray (KITS)
   furnish: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'furnish').map((type) => ({ tool: 'place', type })),
   nature: Object.keys(PIECES).filter((k) => PIECES[k].tab === 'nature').map((type) => ({ tool: 'place', type })),
-  catalog: [{ tool: 'place', type: 'shelf' }],
+  catalog: [{ tool: 'place', type: 'shelf' }, { tool: 'place', type: 'arcade' }],
 };

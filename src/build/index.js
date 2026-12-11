@@ -15,6 +15,7 @@ import { createCamera } from './camera.js';
 import { createLand } from './land.js';
 import { createPoof } from './poof.js';
 import { swatchURL } from '../world/craft.js';
+import { choosePicks } from '../places/catalog.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
 import { wallet } from '../wallet.js';
 import { toast } from '../panel.js';
@@ -239,7 +240,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (nt) list.unshift({ tool: 'land', key: 'land', label: `More land · tier ${nt.n} · ${nt.price}`, cls: 'land', icon: '＋' });
     ui.setItems(list);
     ui.setArmed(tool ? itemKey(tool) : null);
-    if (id === 'catalog') ui.setHint('Your catalog shelf. Choosing what it shows comes on day 4.');
+    if (id === 'catalog') ui.setHint('Put up a shelf or a cabinet, tap it, then "Pick experiences": visitors play them from here.');
     else ui.setHint(tool ? hintFor[hintKey(tool)] : hintFor.idle);
     renderThumbs(list);
   }
@@ -815,6 +816,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     parts.push(BUILD.colors.map((c) => ({ color: c, on: (p.color || def.color) === c, act: () => change({ color: c }) })));
     if (def.kind === 'wall') parts.push(Object.entries(WALL_MATS).map(([k, v]) => ({ label: v.label, on: p.mat === k, act: () => change({ mat: k }) })));
     const actions = [];
+    if (def.picks) actions.push({ label: 'Pick experiences', act: () => choosePicks(p, (picks) => { if (world.pieces.get(p.id)) { select(p.id); change({ picks }); } }) });
     if (def.kind !== 'opening') actions.push({ label: '⟲', act: () => turnSelected(-1) }, { label: '⟳', act: () => turnSelected(1) });
     actions.push({ label: 'Copy', act: copySelected }); // removing has its own round button beside the piece
     parts.push(actions);
@@ -1212,5 +1214,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     update,
     get active() { return active; },
     get world() { return world; },
+    get pid() { return pid; },
+    /** A catalog shelf's picks, changed by its owner from outside Build too (src/places/catalog.js). */
+    setPicks(id, picks) { const p = world.pieces.get(id); if (p && p.owner === pid) commit([{ o: 'put', p: { ...p, picks } }]); },
   };
 }
