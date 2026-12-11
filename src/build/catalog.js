@@ -82,6 +82,7 @@ export const PIECES = {
   dresser: { tab: 'furnish', label: 'Dresser', size: [1.1, 0.5], height: 0.85, surface: 0.86, color: '#d9b38c', craft: 'painted' },
   counter: { tab: 'furnish', label: 'Counter', size: [1.0, 0.6], height: 0.9, surface: 0.91, color: '#f2ede2', craft: 'clay' },
   stove: { tab: 'furnish', label: 'Stove', size: [0.7, 0.6], height: 0.9, color: '#3e4f4b', craft: 'clay' },
+  frame: { tab: 'shop', label: 'Framed picture', pic: true, size: [1.2, 0.6], height: 1.9, solid: 0.3, color: '#a7764c', craft: 'wood' }, // bought at the market hall, never in the tray (src/places/shops.js)
   fridge: { tab: 'furnish', label: 'Fridge', size: [0.7, 0.65], height: 1.8, color: '#f2ede2', craft: 'clay' },
 
   // ---- nature ----

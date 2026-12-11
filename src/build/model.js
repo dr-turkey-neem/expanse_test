@@ -121,6 +121,7 @@ export function cleanPiece(p) {
   if (p.lv && def.kind !== 'opening') out.lv = Math.trunc(num(p.lv, 0, LEVELS.max - 1));
   if (p.s && p.s !== 1) out.s = num(p.s, 0.4, 2.5, 1);
   if (def.picks) out.picks = cleanPicks(p.picks); // a catalog shelf: which experiences it shows
+  if (def.pic) { if (!ID.test(p.pic)) return null; out.pic = p.pic; } // a framed picture: which drawing (server/shops.js)
   if (def.kind === 'wall') {
     out.len = num(p.len, BUILD.grid, 60, 1);
     out.mat = WALL_MATS[p.mat] ? p.mat : def.mat;

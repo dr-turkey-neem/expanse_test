@@ -42,6 +42,7 @@ export const wallet = {
   ready: false,
   balance: () => state.coins,
   owns: (id) => state.owned.includes(id),
+  owned: () => state.owned, // everything bought: bodies, pictures from the market hall ('pic:<id>', src/places/shops.js)
   buy: (id) => (state.owned.includes(id) ? Promise.resolve({ ok: true }) : ask({ t: 'buy', item: id })),
   openTier: (plot, n) => ask({ t: 'tier', plot, n }),
   earn() { net?.send({ t: 'gift' }); },
