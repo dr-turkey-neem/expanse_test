@@ -16,7 +16,7 @@
 // Cheap: they think twice a second, only while someone is here, and a move goes out once per stretch.
 import { PLAZA } from '../src/world/plaza.js';
 import { SPACES } from '../src/world/layout.js';
-import { HALL, SHOPS } from '../src/places/pic-rules.js';
+import { HALL, KINDS, UNITS } from '../src/places/pic-rules.js';
 
 const THINK = 500; // ms
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -35,7 +35,7 @@ const CAST = [
 
 const LINES = {
   keeper: {
-    free: ['Hello {name}! Stall {n} is free: {rent} coins for the rest of your day.', 'Welcome, {name}! Stall {n} is waiting for someone. {rent} coins and it is yours today.'],
+    free: ['Hello {name}! The {unit} is free: {rent} coins for the rest of your day.', 'Welcome, {name}! A {unit} is waiting for someone. {rent} coins and it is yours today.'],
     pic: ["Hello {name}! {maker}'s '{title}' is lovely, {price} coins.", "{name}, have you seen {maker}'s '{title}'? Only {price} coins.", "Welcome {name}! '{title}' by {maker} just went up. {price} coins."],
     hello: ['Hello {name}! Welcome to the market.', 'Hi {name}! Every stall is taken today. Have a look round.', '{name}! Come in, come in.'],
     idle: ['A little dust here, a little dust there.', 'Straightening the signs. Again.', 'Lovely things today.', 'Who will draw something for the stalls next?'],
@@ -128,7 +128,7 @@ export class Cast {
   }
 
   home(who) {
-    if (who.role === 'keeper') return [HALL.x, HALL.z + 2.2];
+    if (who.role === 'keeper') return [HALL.x, HALL.front - 2.2]; // on the forecourt, in front of the hall's middle (its fronts face north, toward the plaza)
     if (who.role === 'musician') return [MUSICIAN_AT.x, MUSICIAN_AT.z];
     if (who.role === 'cat') return this.napSpots()[0];
     return [0, 9.5];
@@ -152,7 +152,10 @@ export class Cast {
       if (pics.length && (free < 0 || Math.random() < 0.6)) {
         const d = pick(pics);
         this.say(c, fill(pick(L.pic), { name: p.name, maker: d.name, title: d.title, price: d.price }), true);
-      } else if (free >= 0) this.say(c, fill(pick(L.free), { name: p.name, n: free + 1, rent: SHOPS.rent }), true);
+      } else if (free >= 0) {
+        const k = KINDS[UNITS[free]?.kind] || KINDS.stall; // each size has its own rent
+        this.say(c, fill(pick(L.free), { name: p.name, unit: k.label.toLowerCase(), rent: k.rent }), true);
+      }
       else this.say(c, fill(pick(L.hello), { name: p.name }), true);
       c.until = now + 3000;
       return;
