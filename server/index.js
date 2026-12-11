@@ -15,6 +15,7 @@ import { layShowcase } from './showcase.js';
 import { News } from './news.js';
 import { Ball } from './ball.js';
 import { Tag } from './tag.js';
+import { Temple } from './temple.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -66,7 +67,10 @@ export class Block extends Server {
     this.neighbors.catchUp(conn);
     this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
     this.games().tag.catchUp(conn);
+    this.templeGrounds().catchUp(conn); // the temple up the path (server/temple.js)
   }
+
+  templeGrounds() { return (this.temple ??= new Temple(this)); }
 
   games() { return { ball: (this.ball ??= new Ball(this)), tag: (this.tag ??= new Tag(this)) }; }
 
@@ -96,6 +100,7 @@ export class Block extends Server {
     if (m.t === 'ball') return this.games().ball.message(conn, m); // Felt ball (server/ball.js)
     if (m.t === 'tag') return this.games().tag.message(conn, m); // Wisp tag (server/tag.js)
     if (m.t === 'play') return (this.play ??= new Play(this)).message(conn, pid, m); // the catalog's small games (server/play.js)
+    if (m.t === 'temple') return this.templeGrounds().message(conn, pid, m); // the temple up the path (server/temple.js)
     if (m.t === 'news') return this.newsDesk().message(conn, pid, m); // the newsstand (server/news.js)
   }
 
@@ -384,7 +389,8 @@ export class Block extends Server {
     this.play = null;
     for (const g of [this.ball, this.tag]) clearTimeout(g?.timer); // the plaza games and the paper start fresh too
     clearTimeout(this.paper?.roomTimer);
-    this.ball = this.tag = this.paper = null;
+    clearTimeout(this.temple?.timer);
+    this.ball = this.tag = this.paper = this.temple = null;
     this.neighbors = new Neighbors(this);
     let seeds = seedPieces(), sc = null;
     if (showcase) {
@@ -406,6 +412,7 @@ export class Block extends Server {
       this.sendCoins(pid, {}, c);
       this.games().ball.catchUp(c);
       this.games().tag.catchUp(c);
+      this.templeGrounds().catchUp(c);
     }
     if (this.neighbors.people().size) {
       await s.setAlarm(Date.now() + COINS.tick * 1000);
@@ -417,6 +424,7 @@ export class Block extends Server {
   async onClose(conn) {
     this.broadcast(JSON.stringify({ t: 'leave', id: conn.id }), [conn.id]);
     this.ball?.close(conn);
+    this.temple?.close(conn);
     await (this.fortune ??= new Fortune(this)).close(conn);
     this.paper?.close(conn);
   }
