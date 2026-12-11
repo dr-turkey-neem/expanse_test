@@ -15,6 +15,7 @@ import { layShowcase } from './showcase.js';
 import { News } from './news.js';
 import { Ball } from './ball.js';
 import { Tag } from './tag.js';
+import { CoinDrops } from './coin-drops.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -66,7 +67,10 @@ export class Block extends Server {
     this.neighbors.catchUp(conn);
     this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
     this.games().tag.catchUp(conn);
+    this.drops().catchUp(conn); // found coins lying about (server/coin-drops.js)
   }
+
+  drops() { return (this.coinDrops ??= new CoinDrops(this)); }
 
   games() { return { ball: (this.ball ??= new Ball(this)), tag: (this.tag ??= new Tag(this)) }; }
 
@@ -76,7 +80,10 @@ export class Block extends Server {
     if (m.t === 'hello') return this.hello(conn, m);
     if (m.t === 'pose' && conn.state) {
       const p = { x: +m.x || 0, z: +m.z || 0, h: +m.h || 0, s: +m.s || 0 };
+      const from = { x: conn.state.x || 0, z: conn.state.z || 0 };
       conn.setState({ ...conn.state, ...p });
+      this.drops().wake();
+      this.drops().pose(conn, from); // floated over a found coin?
       this.broadcast(JSON.stringify({ t: 'pose', id: conn.id, ...p }), [conn.id]);
       this.games().ball.wake(); // someone moving near the plaza wakes the ball
       return;
@@ -118,6 +125,7 @@ export class Block extends Server {
       this.sendCoins(pid, {}, conn);
       if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
       this.neighbors.wake();
+      this.drops().wake();
       await this.newsDesk().hello(conn, pid, state.name, isNew).catch(() => {}); // the paper never stops a hello
     }
     const via = first ? clean(m.via, 24) : ''; // whose invite link brought them: that player gets a "Ben is here!" note
@@ -381,7 +389,8 @@ export class Block extends Server {
     this.play = null;
     for (const g of [this.ball, this.tag]) clearTimeout(g?.timer); // the plaza games and the paper start fresh too
     clearTimeout(this.paper?.roomTimer);
-    this.ball = this.tag = this.paper = null;
+    clearTimeout(this.coinDrops?.timer);
+    this.ball = this.tag = this.paper = this.coinDrops = null;
     this.neighbors = new Neighbors(this);
     let seeds = seedPieces(), sc = null;
     if (showcase) {
@@ -403,6 +412,7 @@ export class Block extends Server {
       this.sendCoins(pid, {}, c);
       this.games().ball.catchUp(c);
       this.games().tag.catchUp(c);
+      this.drops().catchUp(c);
     }
     if (this.neighbors.people().size) {
       await s.setAlarm(Date.now() + COINS.tick * 1000);
