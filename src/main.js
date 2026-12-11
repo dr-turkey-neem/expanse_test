@@ -13,13 +13,13 @@ import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
 import { createNews } from './places/news.js';
+import { createShops } from './places/shops.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
 import { sound } from './audio/index.js';
 import { createBubbles } from './places/bubble.js';
 import { createBall } from './places/ball.js';
 import { createTag } from './places/tag.js';
-import { createShops } from './places/shops.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -200,7 +200,7 @@ wallet.onChange(() => {
 
 // ---------- the coin moment: a little "+2" rises from you ----------
 const pops = [];
-const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', play: 'a game', dev: 'a gift', sale: 'a sale', goal: 'a goal', tag: 'won tag' };
+const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', play: 'a game', dev: 'a gift', goal: 'a goal', tag: 'won tag' };
 wallet.onEarn((n, why) => {
   const el = document.createElement('div');
   el.className = 'coinpop';
@@ -209,6 +209,7 @@ wallet.onEarn((n, why) => {
   pops.push({ el, t: performance.now() });
 });
 hud.onEmote((k) => { emote(you, k); net.emote(k); sound.play('emote', k); });
+WHY.sale = 'a sale'; // a picture sold at the market hall (src/places/shops.js)
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
 const ray = new THREE.Raycaster();
@@ -292,10 +293,10 @@ function frame() {
   fortune.update(dt, t);
   catalog.update(dt, t);
   news.update(dt, t);
-  shops.update(dt, t);
   ball.update(dt, t);
   tag.update(dt, t);
   bubbles.update();
+  shops.update(dt, t);
   if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));

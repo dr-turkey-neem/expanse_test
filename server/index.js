@@ -13,9 +13,9 @@ import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
 import { layShowcase } from './showcase.js';
 import { News } from './news.js';
+import { Shops } from './shops.js';
 import { Ball } from './ball.js';
 import { Tag } from './tag.js';
-import { Shops } from './shops.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -69,8 +69,6 @@ export class Block extends Server {
     this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
     this.games().tag.catchUp(conn);
   }
-
-  shops() { return (this.shopHall ??= new Shops(this)); }
 
   games() { return { ball: (this.ball ??= new Ball(this)), tag: (this.tag ??= new Tag(this)) }; }
 
@@ -172,6 +170,7 @@ export class Block extends Server {
    *  Kinds pick the felt icon (KINDS there); a `key` makes it news only once. */
   news(text, kind = 'note', key = '') { return this.newsDesk().add(text, kind, key).catch(() => {}); }
   newsDesk() { return (this.paper ??= new News(this)); }
+  shops() { return (this.shopHall ??= new Shops(this)); } // the market hall south of the block (server/shops.js)
 
   // ---------- coins ----------
 
