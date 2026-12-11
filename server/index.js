@@ -3,7 +3,7 @@
 // Every change is checked against the same build rules the page uses (src/build/rules.js).
 // It also keeps the coins: every player's balance and what they've bought, paid out for being
 // social and spent on land and bodies (amounts and rates in src/config.js, COINS).
-import { Server, routePartykitRequest } from 'partyserver';
+import { Server, routePartykitRequest, getServerByName } from 'partyserver';
 import { emptyWorld, applyOp, cleanPiece, cleanCells, packWorld, seedPieces, ck } from '../src/build/model.js';
 import { canEdit, canPlace, canPaint, zoneAt } from '../src/build/rules.js';
 import { PIECES } from '../src/build/catalog.js';
@@ -11,6 +11,7 @@ import { BLOCK, BODIES, COINS } from '../src/config.js';
 import { Fortune } from './fortune.js';
 import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
+import { layShowcase } from './showcase.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -124,6 +125,7 @@ export class Block extends Server {
     if (!pl || pl.owner || Object.values(this.world.plots).some((p) => p.owner === pid)) return;
     pl.owner = pid;
     pl.name = conn.state.name;
+    delete pl.showcase; // the showcase is theirs now, to change as they like
     await this.savePlots();
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
     await this.neighbors.claimed(id, pid, pl.name); // a neighbor living there hands it over
@@ -340,14 +342,83 @@ export class Block extends Server {
     for (let i = 0; i < gone.length; i += 128) await s.delete(gone.slice(i, i + 128));
   }
 
+  // ---------- starting over (POST /admin/reset, below) ----------
+
+  /**
+   * Wipes this block: plots, pieces, painted ground, coins, scores, the fortune seat. Neighbors start fresh.
+   * `showcase` lays out the example plot (server/showcase.js), owned by a neighbor. Open tabs get the new
+   * world at once, as if they had just arrived.
+   */
+  async reset({ showcase = false } = {}) {
+    const s = this.ctx.storage;
+    this.neighbors.stop();
+    await s.deleteAll();
+    this.world = emptyWorld();
+    this.wallets = new Map();
+    this.acc = new Map();
+    this.fortune = null;
+    this.play = null;
+    this.neighbors = new Neighbors(this);
+    let seeds = seedPieces(), sc = null;
+    if (showcase) {
+      sc = layShowcase(this.world);
+      this.world.plots[sc.plot].showcase = true; // its neighbor doesn't build on it (server/neighbors.js)
+      seeds = seeds.filter((p) => !p.id.startsWith(`seed-${sc.plot}-`)); // the showcase plants its own trees
+    }
+    for (const p of seeds) this.world.pieces.set(p.id, p);
+    const chunks = new Set();
+    for (const op of sc?.ops || []) if (op.o === 'cells') for (const [ix, iz] of op.cells) chunks.add(chunkKey(op.layer, ix, iz));
+    await this.save(new Map([...this.world.pieces].filter(([, p]) => p)), new Set(), chunks);
+    await s.put({ plots: this.world.plots, seeded: true });
+    // everyone here gets the fresh block (the page rebuilds from a 'world' message) and their fresh coins
+    const world = packWorld(this.world);
+    for (const c of this.getConnections()) {
+      const pid = c.state?.pid;
+      if (!pid) continue;
+      c.send(JSON.stringify({ t: 'world', you: pid, world }));
+      this.sendCoins(pid, {}, c);
+    }
+    if (this.neighbors.people().size) {
+      await s.setAlarm(Date.now() + COINS.tick * 1000);
+      this.neighbors.wake();
+    }
+    return { ok: true, pieces: this.world.pieces.size, showcase: sc && { plot: sc.plot, owner: sc.owner, skipped: sc.skipped } };
+  }
+
   async onClose(conn) {
     this.broadcast(JSON.stringify({ t: 'leave', id: conn.id }), [conn.id]);
     await (this.fortune ??= new Fortune(this)).close(conn);
   }
 }
 
+/**
+ * POST /admin/reset?block=name[&showcase]: wipes a block (Block.reset). Only with the header
+ * `x-reset-key` matching the Worker's RESET_KEY secret; with no secret set, it refuses everything.
+ * scripts/reset.mjs is the way to call it (`npm run reset -- <block>`).
+ */
+async function adminReset(request, env) {
+  const no = (status, msg) => Response.json({ ok: false, msg }, { status });
+  if (request.method !== 'POST') return no(405, 'POST only.');
+  const key = typeof env.RESET_KEY === 'string' ? env.RESET_KEY : '';
+  if (key.length < 16) return no(403, 'Reset is off: the RESET_KEY secret is not set (or shorter than 16 characters).');
+  if (!(await sameSecret(request.headers.get('x-reset-key') || '', key))) return no(403, 'Wrong key.');
+  const url = new URL(request.url);
+  const room = url.searchParams.get('block') || BLOCK.room;
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(room)) return no(400, 'That block name has odd characters.');
+  const stub = await getServerByName(env.Block, room);
+  return Response.json({ block: room, ...(await stub.reset({ showcase: url.searchParams.has('showcase') })) });
+}
+
+/** Compares two secrets without giving away how much of one matched (both hashed to the same length first). */
+async function sameSecret(a, b) {
+  const h = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([h(a), h(b)]);
+  return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(x, y) : x.every((v, i) => v === y[i]);
+}
+
 export default {
   async fetch(request, env) {
+    if (new URL(request.url).pathname === '/admin/reset') return adminReset(request, env);
     return (await routePartykitRequest(request, env)) || new Response('Not found', { status: 404 });
   },
 };

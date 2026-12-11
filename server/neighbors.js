@@ -62,6 +62,13 @@ export class Neighbors {
     this.tick();
   }
 
+  /** The block is starting over (Block.reset): everyone waves off at once, and the thinking stops. */
+  stop() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    for (const n of [...this.here.values()]) this.remove(n);
+  }
+
   /** Neighbors as players, for a page that just connected. */
   list() {
     const now = Date.now();
@@ -359,6 +366,7 @@ export class Neighbors {
 
   /** The first plan step not yet built here (and not skipped), or -1. */
   nextStep(n) {
+    if (this.b.world.plots[n.plot]?.showcase) return -1; // the showcase plot (server/showcase.js) is finished as it is
     const plan = n.folk.plan;
     for (let i = 0; i < plan.length; i++) {
       if (n.skip.has(i)) continue;
@@ -465,11 +473,18 @@ export class Neighbors {
   /** In front of their shelf, as if reading. */
   sitSpot(n) {
     const i = n.folk.plan.findIndex((s) => s.type === 'shelf');
-    if (i < 0 || !this.built(n, i)) return null;
-    const s = n.folk.plan[i];
-    const pl = plotOf(n.plot);
-    const f = this.turn(pl, s.r); // its front: local +z turned by r
-    const [x, z] = this.local(pl, s.a, s.b);
+    let x, z, f;
+    if (i >= 0 && this.built(n, i)) {
+      const s = n.folk.plan[i];
+      const pl = plotOf(n.plot);
+      f = this.turn(pl, s.r); // its front: local +z turned by r
+      [x, z] = this.local(pl, s.a, s.b);
+    } else {
+      // any shelf of theirs on this plot (the showcase's)
+      const sh = [...this.b.world.pieces.values()].find((p) => p.type === 'shelf' && p.owner === n.pid && zoneAt(p.x, p.z)?.plot === n.plot);
+      if (!sh) return null;
+      [x, z, f] = [sh.x, sh.z, sh.r];
+    }
     return [x + Math.sin(f) * 1.3 + rnd(-0.3, 0.3), z + Math.cos(f) * 1.3 + rnd(-0.3, 0.3)];
   }
 
