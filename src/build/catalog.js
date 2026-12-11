@@ -88,6 +88,10 @@ export const PIECES = {
   stove: { tab: 'furnish', label: 'Stove', size: [0.7, 0.6], height: 0.9, color: '#3e4f4b', craft: 'clay' },
   frame: { tab: 'shop', label: 'Framed picture', pic: true, size: [1.2, 0.6], height: 1.9, solid: 0.3, color: '#a7764c', craft: 'wood' }, // bought at the market hall, never in the tray (src/places/shops.js)
   fridge: { tab: 'furnish', label: 'Fridge', size: [0.7, 0.65], height: 1.8, color: '#f2ede2', craft: 'clay' },
+  // sculptures, for a store (or a garden) to show off: drawn in src/places/sculptures.js
+  bust: { tab: 'furnish', label: 'Felt bust', size: [0.6, 0.6], height: 1.75, solid: 0.28, color: '#e8873a', craft: 'felt' },
+  clayForm: { tab: 'furnish', label: 'Clay form', size: [0.8, 0.8], height: 1.6, round: true, solid: 0.35, color: '#c9824f', craft: 'clay' },
+  wispPlinth: { tab: 'furnish', label: 'Wisp on a plinth', size: [0.6, 0.6], height: 1.6, solid: 0.28, color: '#9ad9ff', craft: 'clay' },
 
   // ---- nature ----
   tree: { tab: 'nature', label: 'Tree', size: [1.5, 1.5], height: 4, solid: 0.3, color: '#6f9a4f', craft: 'felt' },

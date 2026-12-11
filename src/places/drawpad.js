@@ -1,5 +1,5 @@
 // The felt drawing pad: 32×32 felt cells, twelve felt colors, an eraser and Clear. Tap or drag to
-// fill. A short title and a price, and it goes into your stall (server/shops.js keeps it as letters,
+// fill. A short title and a price, and it goes up in your stall or store (server/shops.js keeps it as letters,
 // never as an upload).
 import { PIC, SHOPS } from './pic-rules.js';
 import { paintPic } from './pics.js';
@@ -39,7 +39,7 @@ export function openDrawpad(put) {
     <div class="dp-pal">${PIC.colors.map((c, i) => `<i style="background:${c}" data-ink="${PIC.chars[i + 1]}" title="${c}"></i>`).join('')}<i class="dp-erase" data-ink=".">Eraser</i><button data-clear>Clear</button></div>
     <label>Title <input name="title" maxlength="${PIC.title}" placeholder="Sunset" autocomplete="off"></label>
     <div class="dp-row"><label>Price <input name="price" type="number" min="${SHOPS.min}" max="${SHOPS.max}" value="20" inputmode="numeric"> coins</label>
-      <button class="dp-go" data-go>Put it in my stall</button></div>
+      <button class="dp-go" data-go>Put it up for sale</button></div>
     <div class="dp-msg"></div>
   </div></div>`;
   document.body.append(el);

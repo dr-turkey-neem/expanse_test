@@ -630,6 +630,7 @@ export function createLand({ scene, camera, renderer, world, you, pid: getPid, b
         const zn = zoneAt(x, z);
         if (!zn) return 'outside the block';
         if (zn.kind === 'plaza') return 'the plaza is for everyone';
+        if (zn.kind === 'store') return world.stores?.[zn.n]?.owner === pid ? 'your rent has run out' : world.stores?.[zn.n]?.owner ? 'someone else’s store' : 'rent this store first';
         if (zn.kind === 'tier' && world.plots[zn.plot]?.owner === pid) return `buy tier ${zn.n} first`;
         if (zn.kind === 'plot' && world.plots[zn.plot]?.owner) return `${world.plots[zn.plot].name || 'a neighbor'}’s land`;
         return 'not your land';

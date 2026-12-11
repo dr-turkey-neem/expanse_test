@@ -159,6 +159,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   const myPlot = () => Object.keys(world.plots).find((k) => world.plots[k].owner === pid);
   /** Are you standing on land you may build on (your plot, an open tier, a shared edge beside your plot)? */
   const standingOnMine = () => canBuildAt(world, pid, you.root.position.x, you.root.position.z);
+  let storeHome = () => null; // your rented store at the market hall, while you're by it: { x, z, bounds } (src/places/shops.js)
 
   // ---------- Claim / Build ----------
   let mainKey = '';
@@ -167,8 +168,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const mine = myPlot();
     let key, label, action, claim = false;
     if (active) key = 'none';
-    else if (mine) { // Build opens where you stand if you may build there, else it takes you to your plot
-      const here = standingOnMine();
+    else if (mine || storeHome()) { // Build opens where you stand if you may build there (or at your store), else it takes you to your plot
+      const here = !!storeHome() || standingOnMine();
       key = here ? 'build' : 'build-home'; label = here ? 'Build' : 'Build on my plot'; action = enter;
     }
     else {
@@ -219,14 +220,14 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   const tmp = new THREE.Vector3(), sph = new THREE.Spherical();
   let glide = null, back = null;
   function enter() {
-    const mine = myPlot();
-    if (!mine || active) return;
+    const mine = myPlot(), store = storeHome();
+    if ((!mine && !store) || active) return;
     active = true;
     sph.setFromVector3(tmp.subVectors(camera.position, controls.target));
     Object.assign(saved, { radius: sph.radius, phi: sph.phi });
     back = null;
-    cam.setBuilding(true, land.bounds()); // the camera is the builder's now: drag pans, two fingers pan, pinch and turn
-    if (standingOnMine()) { // build right where you are: the camera settles over you, not over your plot's middle
+    cam.setBuilding(true, store ? store.bounds : land.bounds()); // the camera is the builder's now: drag pans, two fingers pan, pinch and turn
+    if (!store && standingOnMine()) { // build right where you are: the camera settles over you, not over your plot's middle
       const narrow = THREE.MathUtils.clamp(0.9 / camera.aspect, 1, BUILD.camera.phoneZoomOut);
       glide = { target: new THREE.Vector3(you.root.position.x, 0, you.root.position.z), dist: BUILD.camera.distance * 0.55 * narrow, polar: BUILD.camera.polar };
     } else goHome();
@@ -239,6 +240,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   }
   /** Glide back over your plot: a little toward the plaza, so the house and the street both show. */
   function goHome() {
+    const store = storeHome();
+    if (store) { glide = { target: new THREE.Vector3(store.x, 0, store.z), dist: 28, polar: BUILD.camera.polar }; return; }
     const mine = myPlot();
     if (!mine) return;
     const [cx, cz] = center(SPACES.find((s) => s.id === mine));
@@ -1358,7 +1361,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z' && active) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && e.key.toLowerCase() === 'y' && active) { e.preventDefault(); redo(); return; }
-    if (!active) { if (e.key === 'b' && myPlot()) enter(); return; }
+    if (!active) { if (e.key === 'b' && (myPlot() || storeHome())) enter(); return; }
     if (e.key === 'Escape') { if (gesture) cancelGesture(); else if (tool) disarm(); else if (selected || floorSel) { select(null); clearFloorSel(); } else leave(); }
     else if (e.key === 'PageUp' || e.key === ']') { e.preventDefault(); setLevel(level + 1); }
     else if (e.key === 'PageDown' || e.key === '[') { e.preventDefault(); setLevel(level - 1); }
@@ -1559,5 +1562,9 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     setPicks(id, picks) { const p = world.pieces.get(id); if (p && p.owner === pid) commit([{ o: 'put', p: { ...p, picks } }]); },
     /** Puts a new piece of yours from outside Build (a framed picture from the market hall, src/places/shops.js), if it may go there. */
     place(p) { if (!pid || !canPlace(world, pid, p)) return false; commit([{ o: 'put', p }], { bounce: true }); return true; },
+    /** Build at your rented market store too: `f` says where it is while you're by it (src/places/shops.js). */
+    setStoreHome(f) { storeHome = f; },
+    enter: () => enter(),
+    myPlot: () => myPlot(),
   };
 }
