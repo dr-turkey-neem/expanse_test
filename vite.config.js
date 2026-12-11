@@ -14,6 +14,7 @@ export default defineConfig({
         rollupOptions: {
           input: {
             main: here('./index.html'),
+            host: here('./host/index.html'), // /host: start a block over (src/host.js)
             style01: here('./boards/style-01/index.html'),
             style02: here('./boards/style-02/index.html'),
           },

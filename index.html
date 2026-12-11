@@ -76,6 +76,16 @@ kbd{font:600 10px/1 system-ui;opacity:.5;margin-left:2px}
 .opt[aria-pressed=true]{outline:3px solid var(--green);outline-offset:0;border-color:transparent}
 #p-wisp-note{font-size:12.5px;color:#8a5f12;background:#fff4d6;border-radius:8px;padding:7px 10px;margin:14px 0 0}
 #p-wisp-note[hidden]{display:none}
+#p-host{margin-top:6px;border-top:1px dashed #c9bfa6;padding-top:2px}
+#p-host[hidden],.host-sure[hidden]{display:none}
+#p-host a.dev{text-decoration:none}
+.host-btns{display:flex;gap:6px}
+.host-btns button{flex:1;border:0;border-radius:10px;padding:10px 8px;font:650 13px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
+.host-go{background:var(--green);color:#fff}.host-go.show{background:#8a5a1c}.host-go:disabled{opacity:.45;cursor:default}
+.host-sure{margin-top:8px;background:#fbe9e2;border:1px solid #e7b9a8;border-radius:10px;padding:9px}
+.host-sure p{margin:0 0 8px;font-size:13px;font-weight:650}
+.host-yes{background:#c0563f;color:#fff}.host-no{background:#fffef9;border:1px solid #d6dccf!important;color:var(--ink)}
+#p-host-said.ok{color:#1d5a3c;font-weight:600}#p-host-said.bad{color:#8a2f1c;font-weight:600}
 #p-standin{font-size:11px;color:var(--muted);margin:16px 2px 0}
 body.panel-open #hud .bottom{opacity:0;pointer-events:none}
 #hud .bottom{transition:opacity .2s}
@@ -148,6 +158,12 @@ body.panel-open #hud .bottom{opacity:0;pointer-events:none}
     <p id="p-wisp-note" hidden></p>
     <div id="p-looks"></div>
     <p id="p-standin">Coins come from being around people: hanging out, and visitors on your plot.</p>
+    <section id="p-host" hidden>
+      <h2><span class="grow">Host · <span id="p-host-block"></span></span><a class="dev" href="/host" target="_blank" rel="noopener">/host</a></h2>
+      <div class="host-btns"><button type="button" class="host-go" data-showcase="0">Reset to empty</button><button type="button" class="host-go show" data-showcase="1">Reset with the showcase</button></div>
+      <div class="host-sure" id="p-host-sure" hidden><p id="p-host-q"></p><div class="host-btns"><button type="button" class="host-yes" id="p-host-yes">Yes, start over</button><button type="button" class="host-no" id="p-host-no">Cancel</button></div></div>
+      <p class="p-note" id="p-host-said"></p>
+    </section>
   </div>
 </aside>
 <div id="toast" hidden></div>

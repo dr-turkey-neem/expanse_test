@@ -391,6 +391,10 @@ export class Block extends Server {
    * world at once, as if they had just arrived.
    */
   async reset({ showcase = false } = {}) {
+    // one reset per RESET_GAP seconds per block (kept in memory: the object outlives the wipe below)
+    const wait = Math.ceil(((this.lastReset || 0) + RESET_GAP * 1000 - Date.now()) / 1000);
+    if (wait > 0) return { ok: false, wait, msg: `This block was just reset. Try again in ${wait} s.` };
+    this.lastReset = Date.now();
     const s = this.ctx.storage;
     this.neighbors.stop();
     await s.deleteAll();
@@ -449,19 +453,39 @@ export class Block extends Server {
 /**
  * POST /admin/reset?block=name[&showcase]: wipes a block (Block.reset). Only with the header
  * `x-reset-key` matching the Worker's RESET_KEY secret; with no secret set, it refuses everything.
- * scripts/reset.mjs is the way to call it (`npm run reset -- <block>`).
+ * Called by the host page (/host, src/host.js) and scripts/reset.mjs (`npm run reset -- <block>`).
+ *
+ * Rate limits: one reset per block every RESET_GAP s (in the Block, so it holds across Workers), and after
+ * a wrong key the same address waits RESET_GAP s before any try (per Worker instance: a speed bump only;
+ * the key itself is the lock). A wrong key always gets the same answer, checked before anything else
+ * about the request, so it says nothing about blocks, cooldowns or how close the key was.
  */
+const RESET_GAP = 10; // seconds
+const wrongTries = new Map(); // address → when it may try again (ms)
+
 async function adminReset(request, env) {
-  const no = (status, msg) => Response.json({ ok: false, msg }, { status });
+  const no = (status, msg, extra) => Response.json({ ok: false, msg, ...extra }, { status, headers: { 'cache-control': 'no-store' } });
   if (request.method !== 'POST') return no(405, 'POST only.');
   const key = typeof env.RESET_KEY === 'string' ? env.RESET_KEY : '';
   if (key.length < 16) return no(403, 'Reset is off: the RESET_KEY secret is not set (or shorter than 16 characters).');
-  if (!(await sameSecret(request.headers.get('x-reset-key') || '', key))) return no(403, 'Wrong key.');
+  const now = Date.now();
+  const who = request.headers.get('cf-connecting-ip') || 'local';
+  const until = wrongTries.get(who) || 0;
+  if (until > now) {
+    const wait = Math.ceil((until - now) / 1000);
+    return no(429, `Too many tries. Wait ${wait} s.`, { wait });
+  }
+  if (!(await sameSecret(request.headers.get('x-reset-key') || '', key))) {
+    if (wrongTries.size > 500) for (const [k, t] of wrongTries) if (t <= now) wrongTries.delete(k);
+    wrongTries.set(who, now + RESET_GAP * 1000);
+    return no(403, 'Wrong key.');
+  }
   const url = new URL(request.url);
   const room = url.searchParams.get('block') || BLOCK.room;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(room)) return no(400, 'That block name has odd characters.');
   const stub = await getServerByName(env.Block, room);
-  return Response.json({ block: room, ...(await stub.reset({ showcase: url.searchParams.has('showcase') })) });
+  const r = await stub.reset({ showcase: url.searchParams.has('showcase') });
+  return Response.json({ block: room, ...r }, { status: r.ok ? 200 : 429, headers: { 'cache-control': 'no-store' } });
 }
 
 /** Compares two secrets without giving away how much of one matched (both hashed to the same length first). */

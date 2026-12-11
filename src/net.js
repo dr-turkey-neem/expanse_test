@@ -3,6 +3,7 @@
 // around); the player key is you, kept in the browser, so your plot stays yours.
 import PartySocket from 'partysocket';
 import { BLOCK, NET } from './config.js';
+import { rememberBlock } from './host.js';
 
 // crypto.randomUUID needs https; a phone testing over Wi-Fi (http://192.168…) doesn't have it
 const uid = () => crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -31,6 +32,7 @@ export function playerKey() {
 
 export function connect(me, handlers) {
   const room = new URLSearchParams(location.search).get('block') || BLOCK.room;
+  rememberBlock(room); // a quick pick on /host
   const socket = new PartySocket({ host: location.host, party: 'block', room, id: tabId() });
   let last = { x: NaN, z: NaN, h: NaN }, lastSent = 0;
   // ?lag=300 (dev only): every message waits half of that each way, to feel the live server's latency locally
