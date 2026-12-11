@@ -24,7 +24,9 @@ export const EXPERIENCES = [
     maker: 'Jose',
     blurb: 'A living world you paint with the elements: fire, water, earth and air.',
     cover: { art: 'canvas', bg: '#2e3f66', ink: '#f4ead2' },
-    opens: { url: '' }, // TODO: Jam link (Elemental Canvas on Neem Jam). Empty means "Coming soon".
+    // The Jam link carries a private access key, so it never goes in this (public) repo: it comes from
+    // VITE_ELEMENTAL_CANVAS_URL in .env.local (git-ignored). Without it the card says "Coming soon".
+    opens: { url: import.meta.env?.VITE_ELEMENTAL_CANVAS_URL || '' },
   },
   {
     id: 'fortune',
