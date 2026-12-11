@@ -3,6 +3,7 @@
 // darts off; too late and it gets away. A golden koi is rare and counts for three.
 // Drawn on a 2D canvas in the craft-box style.
 import { rng, canvas as makeCanvas, felt, star, bead, shade, patch, yarn, sew } from '../felt.js';
+import { sound } from '../../audio/index.js';
 
 const ROUND = 90; // seconds
 const KINDS = [
@@ -115,6 +116,7 @@ export function start(host, api) {
     if (!inPond(x, y, 24)) { const p = pond(); const a = Math.atan2((y - p.cy) / p.ry, (x - p.cx) / p.rx); x = p.cx + Math.cos(a) * (p.rx - 30); y = p.cy + Math.sin(a) * (p.ry - 30); }
     const o = rod();
     st.bob = { x, y, fx: o.x, fy: o.y - 120, phase: 'fly', t: 0, fish: null, nibbles: 0, wait: 0.6 + r() * 1.6 };
+    sound.play('cast');
     st.hint = false;
   }
 
@@ -132,6 +134,7 @@ export function start(host, api) {
       st.fish = st.fish.filter((k) => k !== f);
       st.flying.push({ kind: f.kind, x: b.x, y: b.y, t: 0, from: { x: b.x, y: b.y } });
       say(worth > 1 ? `${f.kind.name}! +${worth}` : `${f.kind.name}!`, b.x, b.y - 30, f.kind.worth ? '#f2c65a' : '#fbf6ea', true);
+      sound.play('splash', worth > 1);
       ripple(b.x, b.y, 3);
       st.bob = null;
       const round = st;
@@ -140,6 +143,7 @@ export function start(host, api) {
     }
     if (b.phase === 'nibble') {
       say('Too soon!', b.x, b.y - 26, '#fbe4c4');
+      sound.play('aww');
       scare(b.fish);
       b.fish = null;
       b.phase = 'float';
@@ -174,7 +178,7 @@ export function start(host, api) {
     // the bobber
     if (b) {
       b.t += dt;
-      if (b.phase === 'fly' && b.t > 0.55) { b.phase = 'float'; b.t = 0; ripple(b.x, b.y, 2); }
+      if (b.phase === 'fly' && b.t > 0.55) { b.phase = 'float'; b.t = 0; ripple(b.x, b.y, 2); sound.play('plop'); }
       if (b.phase === 'float') {
         b.wait -= dt;
         if (!b.fish && b.wait <= 0) {
@@ -188,12 +192,13 @@ export function start(host, api) {
       if (b.phase === 'nibble') {
         b.next -= dt;
         if (b.next <= 0) {
-          if (b.nibbles-- > 0) { b.dip = 1; b.next = 0.5 + r() * 0.7; ripple(b.x, b.y, 1, 0.6); }
-          else { b.phase = 'bite'; b.t = 0; b.dip = 1; ripple(b.x, b.y, 3, 1.3); }
+          if (b.nibbles-- > 0) { b.dip = 1; b.next = 0.5 + r() * 0.7; ripple(b.x, b.y, 1, 0.6); sound.play('nibble'); }
+          else { b.phase = 'bite'; b.t = 0; b.dip = 1; ripple(b.x, b.y, 3, 1.3); sound.play('bite'); }
         }
       }
       if (b.phase === 'bite' && b.t > 0.95) {
         say('It got away', b.x, b.y - 26, '#fbe4c4');
+        sound.play('aww');
         scare(b.fish);
         b.fish = null;
         b.phase = 'float';

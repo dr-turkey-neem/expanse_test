@@ -21,6 +21,7 @@ import { choosePicks } from '../places/catalog.js';
 import { SPACES, center, spaceAt } from '../world/layout.js';
 import { wallet } from '../wallet.js';
 import { toast } from '../panel.js';
+import { sound } from '../audio/index.js';
 
 const STEP = Math.PI / 4;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
@@ -46,12 +47,32 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   let kit = 'cottage', level = 0; // the Build tab's kit, and the storey you build on
   const undoStack = [], redoStack = [];
 
+  // ---------- what a change sounds like (src/audio/sfx.js): felt pops, wood knocks, clay thuds, glass tinks ----------
+  function craftOf(p) {
+    const d = PIECES[p?.type];
+    if (!d) return 'felt';
+    const W = d.kind === 'wall' ? WALL_MATS[p.mat] : null;
+    if (W?.style === 'glass' || p.type === 'glassDoor') return 'glass';
+    return (W || d).craft || 'felt';
+  }
+  /** One sound for a batch of ops (the first that makes one). g: 0–1, quieter for someone else's, further off. */
+  function soundOf(op, before, g = 1) {
+    if (op.o === 'del' && before) return sound.play('remove', craftOf(before), g), true;
+    if (op.o !== 'put') return false;
+    if (!before) return sound.play('land', craftOf(op.p), g), true;
+    if (g < 1) return false; // someone else nudging their own piece: quiet
+    if (before.r !== op.p.r && before.x === op.p.x && before.z === op.p.z) return sound.play('turn'), true;
+    return sound.play('move', craftOf(op.p)), true;
+  }
+
   // ---------- ops: apply here, send, remember for undo ----------
   function apply(ops, { bounce = false, send = true } = {}) {
     const inv = [];
+    let heard = false;
     for (const op of ops) {
       inv.unshift(...inverseOf(world, op));
       const before = op.o === 'put' ? world.pieces.get(op.p.id) : op.o === 'del' ? world.pieces.get(op.id) : null;
+      if (!heard) heard = soundOf(op, before);
       if (op.o === 'del') poof.piece(view.detach(op.id));
       applyOp(world, op);
       view.changed(op, before);
@@ -117,8 +138,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       if (pid && m.plot.owner === pid && was?.owner !== pid) toast(`Plot ${m.id.slice(1)} is yours! Tap Build to start making it yours.`);
       refreshMain();
     } else if (m.t === 'ops' || m.t === 'fix') {
+      let heard = m.t === 'fix';
       for (const op of m.ops) {
         const before = op.o === 'put' ? world.pieces.get(op.p.id) : op.o === 'del' ? world.pieces.get(op.id) : null;
+        if (!heard) { const at = op.o === 'put' ? op.p : before; const g = at ? sound.near(at, 4, 20) : 0; heard = g > 0.03 && soundOf(op, before, g * 0.6); } // someone building near you
         if (op.o === 'del' && m.t === 'ops') poof.piece(view.detach(op.id));
         applyOp(world, op);
         view.changed(op, before);
@@ -172,6 +195,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     buying = true;
     const r = await wallet.openTier(plot, n);
     buying = false;
+    if (r.ok) sound.play('fanfare');
     if (r.ok) toast(active ? `Tier ${n} is yours. Build on it!` : `Tier ${n} is yours. Press Build to grow into it.`);
     else {
       ui.shakeBuy();
@@ -1184,6 +1208,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   function turn(dir) {
     if (selected) return turnSelected(dir);
     rot = snapAngle(rot - dir * STEP);
+    sound.play('turn');
     if (lastHover && tool?.tool === 'place') previewPlace(lastHover);
   }
   let lastHover = null;

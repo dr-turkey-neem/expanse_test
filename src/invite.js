@@ -10,6 +10,7 @@ import { center, plots } from './world/layout.js';
 import { emote } from './people/kinds.js';
 import { landHint } from './build/land.js';
 import { toast } from './panel.js';
+import { sound } from './audio/index.js';
 
 const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24);
 const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -262,7 +263,9 @@ export function createInvite({ net, me, you, others, builder, place }) {
   let noteEl = null, noteTimer = 0;
   function onJoin(p, m) {
     refresh();
-    if (!same(m?.via, me.name) || greeted.has(p.name.toLowerCase())) return;
+    const yours = same(m?.via, me.name) && !greeted.has(p.name.toLowerCase());
+    if (!p.neighbor) sound.play('bell', yours); // someone joins the block: a soft bell; your friend: two
+    if (!yours) return;
     greeted.add(p.name.toLowerCase());
     noteEl?.remove();
     clearTimeout(noteTimer);

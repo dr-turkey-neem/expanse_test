@@ -11,6 +11,7 @@ import { coverURL } from './covers.js';
 import { coverMaterial } from './cover-mat.js';
 import { PIECES } from '../build/catalog.js';
 import { MOVE } from '../config.js';
+import { sound } from '../audio/index.js';
 
 const GAMES = { stack: () => import('./play/stack.js'), pond: () => import('./play/pond.js') };
 
@@ -205,6 +206,7 @@ export function createCatalog({ scene, camera, renderer, net, you, me, builder, 
   // ---------- a card ----------
   let backTo = null; // a sheet to return to when a card from it closes
   function card(x, from = null) {
+    sound.play('pop');
     backTo = from;
     const soon = 'url' in (x.opens || {}) && !x.opens.url;
     const tags = [x.minutes ? `${x.minutes === 1 ? 'a minute' : `about ${x.minutes} minutes`}` : '', x.with === 'together' ? 'nice with a friend' : ''].filter(Boolean);
@@ -229,6 +231,7 @@ export function createCatalog({ scene, camera, renderer, net, you, me, builder, 
 
   // ---------- the whole catalog, or a shelf's picks ----------
   function sheet(what) {
+    sound.play('pop', true);
     const list = what.picks ? what.picks.map((id) => BY_ID[id]).filter(Boolean) : EXPERIENCES;
     const mine = what.piece && what.piece.owner === builder.pid;
     show(`<div class="cx-back"></div>

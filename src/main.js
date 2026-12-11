@@ -14,6 +14,7 @@ import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
+import { sound } from './audio/index.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -194,7 +195,7 @@ wallet.onEarn((n, why) => {
   labels.append(el);
   pops.push({ el, t: performance.now() });
 });
-hud.onEmote((k) => { emote(you, k); net.emote(k); });
+hud.onEmote((k) => { emote(you, k); net.emote(k); sound.play('emote', k); });
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
 const ray = new THREE.Raycaster();
@@ -227,6 +228,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   marker.position.set(hit.x, 0.06, hit.z);
   marker.material.color.set(jog ? '#ffd79a' : '#fff8ea');
   markerT = 0;
+  sound.play(jog ? 'jog' : 'walk');
 });
 
 // ---------- loop ----------
@@ -322,6 +324,7 @@ function frame() {
     p.el.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * h - rise}px) translate(-50%, -100%) scale(${age < 0.12 ? 0.6 + age * 3.4 : 1})`;
   }
 
+  sound.update(dt, look.st.time, you.root.position); // the ambience follows the time of day and you (src/audio/)
   look.render(dt);
 
   ema += (dt * 1000 - ema) * 0.05;

@@ -4,6 +4,7 @@
 // The block's best is a dashed yarn line to aim for. Drawn on a 2D canvas in the craft-box style.
 import { rng, canvas as makeCanvas, felt, star, bead, shade } from '../felt.js';
 import { slab } from '../covers.js';
+import { sound } from '../../audio/index.js';
 
 const COLORS = ['#c8564b', '#e0a43c', '#6f9a4a', '#3b5b92', '#d98a9b', '#2f7d6d', '#f2c65a', '#b8577a', '#7a9fc4', '#c9824f'];
 const S = {
@@ -78,6 +79,7 @@ export function start(host, api) {
       st.stack.push(s);
       st.perfectT = 1;
       st.perfectText = st.streak >= 3 ? `Perfect ×${st.streak}` : 'Perfect!';
+      sound.play('tap', st.stack.length, st.streak);
       for (let i = 0; i < 10; i++) st.puffs.push({ x: top.x + (r() - 0.5) * w, y: m.y + S.h * 0.5, vx: (r() - 0.5) * 120, vy: 60 + r() * 120, t: 0, life: 0.7 + r() * 0.4, star: true, color: ['#f2c65a', '#fbf6ea', '#efb3a8'][i % 3] });
     } else if (Math.abs(dx) >= m.w) {
       // missed it: the slab tumbles off and that's the stack
@@ -85,6 +87,7 @@ export function start(host, api) {
       st.moving = null;
       st.over = true;
       st.streak = 0;
+      sound.play('tumble');
       return;
     } else {
       st.streak = 0;
@@ -94,6 +97,8 @@ export function start(host, api) {
       s.art = art(w, m.color);
       st.stack.push(s);
       const cw = Math.abs(dx), cx = x + Math.sign(dx) * (w / 2 + cw / 2);
+      sound.play('tap', st.stack.length);
+      sound.play('snip');
       st.scraps.push({ x: cx, y: m.y, w: cw, art: art(cw, m.color), vx: Math.sign(dx) * (40 + r() * 60), vy: 30, rot: 0, vr: Math.sign(dx) * (2 + r() * 3) });
       for (let i = 0; i < 5; i++) st.puffs.push({ x: x + Math.sign(dx) * w / 2, y: m.y + S.h * 0.3, vx: Math.sign(dx) * (20 + r() * 60), vy: 20 + r() * 50, t: 0, life: 0.5 + r() * 0.3, color: shade(m.color, 0.3) });
     }
