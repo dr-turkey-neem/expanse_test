@@ -15,7 +15,10 @@ const CHUNK = 16; // cells per drawn chunk side
 const LAMP_Y = { floorLamp: 1.5, tableLamp: 0.36 }; // where a built lamp's light sits
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 
-export function createView(scene, world) {
+/** How walls show: 'up' (all of them, roofs on), 'cutaway' (the ones in front drop, roofs lift close up), 'down' (low stubs everywhere, no roofs). */
+export const WALL_VIEWS = ['up', 'cutaway', 'down'];
+
+export function createView(scene, world, onPieces = () => {}) {
   const root = new THREE.Group();
   root.name = 'built';
   scene.add(root);
@@ -31,6 +34,7 @@ export function createView(scene, world) {
   let rooms = [];
   let roomsDirty = true, floorsDirty = false, lifted = null;
   let level = 0; // the storey being built on
+  let wallView = 'cutaway'; // your own view of walls (WALL_VIEWS); nobody else sees it
   /** How high a piece stands: on a floor if there is one under it (p.y is height above that). */
   function baseY(p) {
     const kind = PIECES[p.type]?.kind;
@@ -83,6 +87,7 @@ export function createView(scene, world) {
 
   /** Call after an op was applied to the world. `before` is the piece as it was (for moved openings). */
   function changed(op, before) {
+    if (op.o !== 'cells') onPieces();
     if (op.o === 'cells') {
       for (const [ix, iz] of op.cells) dirtyChunk(op.layer, ix, iz);
       if (op.layer === 'f') roomsDirty = floorsDirty = true;
@@ -104,6 +109,7 @@ export function createView(scene, world) {
   }
 
   function rebuildAll() {
+    onPieces();
     for (const id of [...objs.keys()]) removeObj(id);
     for (const p of world.pieces.values()) if (PIECES[p.type]?.kind !== 'opening') build(p.id);
     for (const g of chunks.values()) dispose(g);
@@ -272,17 +278,23 @@ export function createView(scene, world) {
       o.g.position.y = baseY(o.p) + o.lift;
     }
 
-    // cutaway: close up (or building), roofs lift off and the walls in front of a room drop low
+    // walls, as you choose to see them (WALL_VIEWS):
+    //   cutaway  close up (or building), roofs lift off and the walls in front of a room drop low
+    //   up       every wall stands and roofs stay on (while building, roofs still stay off your storey)
+    //   down     every wall on your storey is a low stub and roofs are off: every room shows
     const closeness = building ? 1 : 1 - smooth(BUILD.cutaway.near, BUILD.cutaway.far, dist);
     toCam.subVectors(camera.position, target).setY(0).normalize();
     const k = 1 - Math.exp(-dt * 8);
-    // storeys: while building, the ones above yours hide; close up, everything above the ground does
-    const showTo = building ? level : closeness >= 0.97 ? 0 : Infinity;
+    const mode = wallView;
+    // storeys: while building, the ones above yours hide; close up (or walls down), everything above the ground does
+    const showTo = building ? level : mode === 'up' ? Infinity : mode === 'down' || closeness >= 0.97 ? 0 : Infinity;
     const cutLv = building ? level : 0;
     for (const r of roofs.values()) {
       if (r.mesh) {
-        r.mesh.position.y = r.mesh.userData.baseY + closeness * 3.5;
-        r.mesh.visible = closeness < 0.97 && r.room.lv < showTo;
+        // building, the roofs below your storey stay on (they're under you: toppers stand on them)
+        const lift = building || mode === 'up' ? 0 : closeness * 3.5;
+        r.mesh.position.y = r.mesh.userData.baseY + lift;
+        r.mesh.visible = mode !== 'down' && r.room.lv < showTo && (building ? r.room.lv < level : mode === 'up' || closeness < 0.97);
       }
       if (r.slab) r.slab.visible = r.room.lv <= showTo;
     }
@@ -295,7 +307,8 @@ export function createView(scene, world) {
         const facing = Math.abs(-az * toCam.x + ax * toCam.z) > 0.3; // its face turns toward the camera
         const inFront = (p.x - ref.x) * toCam.x + (p.z - ref.z) * toCam.z > 0.3;
         const near = o.room || Math.hypot(p.x - target.x, p.z - target.z) < 14;
-        const want = closeness > 0.5 && facing && inFront && near && (p.lv || 0) === cutLv ? BUILD.cutaway.low : 1;
+        const onCut = (p.lv || 0) === cutLv;
+        const want = mode === 'up' ? 1 : mode === 'down' ? (onCut ? BUILD.cutaway.low : 1) : closeness > 0.5 && facing && inFront && near && onCut ? BUILD.cutaway.low : 1;
         o.cut += (want - o.cut) * k;
       }
       if (o.host) continue;
@@ -331,6 +344,9 @@ export function createView(scene, world) {
     setOverlay(on, pid) { if (on) paintOverlay(pid); overlayOn = on; },
     /** Build on storey `n`: the ones above hide, your land's glow rises to it. */
     setLevel(n) { level = n; overlay.position.y = levelY(n) + 0.07; },
+    /** 'up', 'cutaway' or 'down' (WALL_VIEWS): how walls and roofs show, for you alone. */
+    setWallView(m) { if (WALL_VIEWS.includes(m)) wallView = m; },
+    get wallView() { return wallView; },
     get level() { return level; },
     get rooms() { return rooms; },
     objectOf: (id) => objs.get(id),

@@ -4,10 +4,12 @@
 import * as THREE from 'three';
 import { BUILD, BLOCK } from '../config.js';
 import { PIECES, PAINTS, WALL_MATS, TRAY, KITS, LEVELS } from './catalog.js';
-import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck, levelY, lvOf } from './model.js';
+import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck, levelY, lvOf, wallHeight } from './model.js';
 import { canEdit, canPlace, canPaint, openingFits, snap, zoneAt } from './rules.js';
 import { roomAt } from './rooms.js';
 import { createView } from './view.js';
+import { createSolid } from './solid.js';
+import { createWallsUI } from './walls-ui.js';
 import { drawPiece, drawCells, LOOKS } from './draw.js';
 import { createUI } from './ui.js';
 import { createKitsUI, levelName } from './kits-ui.js';
@@ -36,7 +38,8 @@ const RED = new THREE.Color('#e0473a');
 
 export function createBuilder({ scene, camera, controls, renderer, viewport, net, you }) {
   const world = emptyWorld();
-  const view = createView(scene, world);
+  const solid = createSolid(world); // walls and solid pieces stop people (src/build/solid.js)
+  const view = createView(scene, world, () => solid.dirty());
   let pid = null, ready = false, active = false;
   let tab = 'build', tool = null, rot = 0, selected = null, floorSel = null;
   let wallMat = 'plaster';
@@ -379,7 +382,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     ui.why(text, ((tmp.x + 1) / 2) * viewport.clientWidth, ((1 - tmp.y) / 2) * viewport.clientHeight);
   }
   const whyLater = () => { clearTimeout(whyTimer); whyTimer = setTimeout(() => ui.why(null), 1400); };
-  function hideGhosts(from = 0) { for (let i = from; i < ghosts.length; i++) if (ghosts[i]) ghosts[i].g.visible = false; }
+  function hideGhosts(from = 0) {
+    for (let i = from; i < ghosts.length; i++) if (ghosts[i]) ghosts[i].g.visible = false;
+    if (from === 0) { seatRing.visible = false; magnet.key = null; magnet.shown = false; }
+  }
 
   // ---------- candidates: where a piece would go ----------
   const newId = () => `${(pid || 'x').slice(0, 4)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -395,13 +401,99 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     }
     return y;
   }
+  // ---------- toppers: a tower top onto its tower, a water tower onto a flat roof, a lantern onto a low wall ----------
+  const MAGNET = 0.9; // meters past a base's edge where a topper still snaps on
+  const near = (a, b) => Math.abs(a.x - b.x) < 0.3 && Math.abs(a.z - b.z) < 0.3;
+  /** How high a base's top is (m above where it stands), or 0 if nothing stands on it. */
+  const topOf = (b) => { const d = PIECES[b.type]; return d.kind === 'wall' ? (WALL_MATS[b.mat]?.low ? wallHeight(b) : 0) : (d.top ?? d.surface ?? 0) * (b.s || 1); };
+  /**
+   * Where a topper (PIECES[type].on) would sit if dropped near (x, z) while you build on `lv`:
+   * { x, z, y, lv, r?, key, ring, ringY, up? }, { why } when its base is covered, or null (the ground).
+   * It takes its base's storey, so it shows and hides with it; a roof's toppers go on the storey above.
+   */
+  function seatOn(type, x, z, skip, lv = level) {
+    const def = PIECES[type];
+    if (!def.on) return null;
+    let best = null, why = null;
+    for (const b of world.pieces.values()) {
+      if (b.id === skip) continue;
+      const bd = PIECES[b.type], blv = b.lv || 0;
+      if (blv > lv || blv < lv - 1 || bd.kind === 'opening') continue;
+      const isLow = bd.kind === 'wall' && WALL_MATS[b.mat]?.low;
+      if (!def.on.includes(b.type) && !(isLow && def.on.includes('lowWall'))) continue;
+      const top = (b.y || 0) + topOf(b);
+      let s;
+      if (bd.kind === 'wall') {
+        const [ux, uz] = axis(b.r), lim = b.len / 2 - 0.35;
+        if (lim < 0) continue;
+        const t = Math.max(-lim, Math.min(lim, snap((x - b.x) * ux + (z - b.z) * uz, BUILD.grid / 2)));
+        const sx = b.x + ux * t, sz = b.z + uz * t;
+        const d = Math.abs((x - b.x) * -uz + (z - b.z) * ux) + Math.max(0, Math.abs((x - b.x) * ux + (z - b.z) * uz) - lim);
+        if (d > 0.7) continue;
+        // a wall stands on the storey itself, a piece on the floor over it: take the floor back off
+        const floor = blv ? BUILD.floorTop : world.cells.f.has(ck(cellOf(sx), cellOf(sz))) ? BUILD.floorTop : 0;
+        s = { x: sx, z: sz, y: Math.max(0.01, top - floor), lv: blv, r: b.r, d, key: `${b.id}:${t}`, ring: 0.45 };
+      } else {
+        const rad = (Math.max(bd.size[0], bd.size[1]) * (b.s || 1)) / 2, d = Math.hypot(x - b.x, z - b.z);
+        if (d > rad + MAGNET) continue;
+        // something already up there: a topper goes onto that instead (if it can), never into it
+        if ([...world.pieces.values()].some((q) => q.id !== skip && q.id !== b.id && (q.lv || 0) === blv && Math.abs((q.y || 0) - top) < 0.05 && near(q, b))) continue;
+        // the tower goes on up a storey: its top is up there
+        const upOf = (lv) => [...world.pieces.values()].find((q) => q.id !== skip && q.type === b.type && (q.lv || 0) === lv + 1 && near(q, b));
+        if (upOf(blv)) {
+          let topLv = blv + 1;
+          while (upOf(topLv)) topLv++;
+          if (!why || d < why.d) why = { d, why: `the tower goes up to ${levelName(topLv)}: top it there` };
+          continue;
+        }
+        s = { x: b.x, z: b.z, y: top, lv: blv, d, key: b.id, ring: rad + 0.08 };
+      }
+      s.ringY = bd.kind === 'wall' ? levelY(blv) + top : levelY(blv) + (blv ? BUILD.floorTop : view.baseY(b) - (b.y || 0)) + top;
+      if (!best || s.d < best.d) best = s;
+    }
+    // a flat roof: the topper stands on it, a storey up (the roof of the storey you're on lifts you up there)
+    if (!best && def.on.includes('roof')) {
+      const k = ck(cellOf(x), cellOf(z));
+      for (const rm of view.rooms) {
+        if (!rm.roofed || (rm.style !== 'flat' && rm.style !== 'castle') || rm.lv < lv - 1 || rm.lv > lv || !rm.cells.has(k)) continue;
+        const sx = snap(x), sz = snap(z);
+        if (rm.lv + 1 < LEVELS.max) best = { x: sx, z: sz, y: 0, lv: rm.lv + 1, d: 0, key: `roof:${rm.key}`, up: rm.lv === lv };
+        else best = { x: sx, z: sz, y: BUILD.wall.height + 0.06 - BUILD.floorTop, lv: rm.lv, d: 0, key: `roof:${rm.key}` }; // the very top storey: on its roof, no storey above
+        break;
+      }
+    }
+    return best || why;
+  }
+  let seated = null; // the seat the last candidate found (for the ghost and the drop)
   function objectCandidate(type, hit, free, base = {}) {
     const x = free ? hit.x : snap(hit.x), z = free ? hit.z : snap(hit.z);
     const p = { color: PIECES[type].color, ...base, id: base.id || newId(), type, owner: pid, x, z, r: base.r ?? rot, lv: base.id ? base.lv : level };
+    const s = seatOn(type, hit.x, hit.z, p.id);
+    seated = s?.why ? s : s || null;
+    if (s && !s.why) {
+      Object.assign(p, { x: s.x, z: s.z, lv: s.lv });
+      if (s.r !== undefined) p.r = s.r;
+      if (s.y) p.y = s.y; else delete p.y;
+    } else {
+      const y = stackHeight(type, x, z, p.id, p.lv);
+      if (y) p.y = y; else delete p.y;
+    }
     if (!p.lv) delete p.lv;
-    const y = stackHeight(type, x, z, p.id, p.lv);
-    if (y) p.y = y; else delete p.y;
     return p;
+  }
+  /** What stands on a piece (a tower's top and the turret on that, a lamp on a table): it moves and goes with it. */
+  function ridersOf(b, out = []) {
+    const top = (b.y || 0) + topOf(b);
+    if (!topOf(b) || PIECES[b.type].kind === 'wall') return out;
+    const d = PIECES[b.type], [ux, uz] = axis(b.r), s = b.s || 1;
+    for (const q of world.pieces.values()) {
+      if (q.id === b.id || out.includes(q) || (q.lv || 0) !== (b.lv || 0) || !q.y || Math.abs(q.y - top) > 0.05) continue;
+      const lx = (q.x - b.x) * ux + (q.z - b.z) * uz, lz = (q.x - b.x) * -uz + (q.z - b.z) * ux;
+      if (Math.abs(lx) > (d.size[0] * s) / 2 + 0.01 || Math.abs(lz) > (d.size[1] * s) / 2 + 0.01) continue;
+      out.push(q);
+      ridersOf(q, out);
+    }
+    return out;
   }
   /** The nearest wall you can cut into, and where along it. */
   function openingCandidate(type, hit, base = {}) {
@@ -446,11 +538,38 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       g.position.set(pose.x, levelY(lvOf(p, world)), pose.z);
       g.rotation.y = pose.r;
     } else {
-      g.position.set(p.x, view.baseY(p) + 0.04, p.z);
+      const s = seated && !seated.why ? seated : null;
+      const y = view.baseY(p) + 0.04;
+      if (s && s.key !== magnet.key) { magnet.from.copy(g.visible && magnet.shown ? g.position : tmp.set(p.x, y + 0.6, p.z)); magnet.t = 0; }
+      magnet.key = s ? s.key : null;
+      magnet.to.set(p.x, y, p.z);
+      magnet.g = g;
+      if (!s || magnet.t >= 1) g.position.copy(magnet.to);
       g.rotation.y = p.r;
+      // a soft ring on what it snaps onto
+      seatRing.visible = !!(s && s.ring && ok);
+      if (seatRing.visible) { seatRing.position.set(s.x, s.ringY + 0.03, s.z); seatRing.scale.setScalar(s.ring); }
     }
+    magnet.shown = true;
     ghostLook(g, ok);
     hideGhosts(1);
+  }
+  // the magnet: a topper's ghost hops onto its base with a little overshoot
+  const magnet = { key: null, t: 1, from: new THREE.Vector3(), to: new THREE.Vector3(), g: null, shown: false };
+  const seatRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: '#ffe7a8', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+  seatRing.rotation.x = -Math.PI / 2;
+  seatRing.renderOrder = 3;
+  seatRing.visible = false;
+  scene.add(seatRing);
+  function stepMagnet(dt, t) {
+    if (seatRing.visible) seatRing.material.opacity = 0.55 + Math.sin(t * 6) * 0.25;
+    const g = magnet.g;
+    if (!g || magnet.t >= 1 || !magnet.key) return;
+    magnet.t = Math.min(1, magnet.t + dt / 0.16);
+    const k = magnet.t, back = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // ease out with a small overshoot
+    g.position.lerpVectors(magnet.from, magnet.to, back);
+    g.scale.setScalar(1 + Math.sin(Math.PI * k) * 0.07);
+    if (k >= 1) g.scale.setScalar(1);
   }
 
   // ---------- gestures ----------
@@ -469,10 +588,11 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       return c.ok ? c.p : null;
     }
     const p = objectCandidate(tool.type, hit, e.altKey);
-    const ok = canPlace(world, pid, p);
+    const covered = seated?.why;
+    const ok = !covered && canPlace(world, pid, p);
     showPieceGhost(p, ok);
     if (ok) ui.why(null);
-    else showWhy(land.whyNot(p), p.x, view.baseY(p), p.z, Math.min(def.height, 2.4));
+    else showWhy(covered || land.whyNot(p), p.x, view.baseY(p), p.z, Math.min(def.height, 2.4));
     return ok ? p : null;
   }
 
@@ -648,7 +768,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       take();
       clearFloorSel();
       select(p.id);
-      gesture = { kind: 'move', id: p.id, orig: p, start: hit, sx: e.clientX, sy: e.clientY, moved: false };
+      gesture = { kind: 'move', id: p.id, orig: p, riders: ridersOf(p), start: hit, sx: e.clientX, sy: e.clientY, moved: false };
       return;
     }
     // empty ground: drag to look around, tap to pick a floor or painted ground
@@ -687,7 +807,9 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     gesture = null;
     if (g.kind === 'place') {
       const p = previewPlace(e);
+      const up = p && seated?.up; // onto the roof of the storey you're on: you go up there with it
       if (p) { commit([{ o: 'put', p }], { bounce: true }); }
+      if (up) { setLevel(p.lv); toast(`Up on the roof · ${levelName(p.lv)}`); }
       if (e.pointerType !== 'mouse') { hideGhosts(); whyLater(); }
       else previewPlace(e);
     } else if (g.kind === 'erase') finishErase(g);
@@ -710,7 +832,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const g = gesture;
     gesture = null;
     if (!g) return;
-    if (g.kind === 'move' || g.kind === 'rotate') { const op = { o: 'put', p: g.orig }; applyOp(world, op); view.changed(op); ui.showBin(false); }
+    if (g.kind === 'move' || g.kind === 'rotate') {
+      for (const q of [g.orig, ...(g.riders || [])]) { const op = { o: 'put', p: q }; applyOp(world, op); view.changed(op); }
+      ui.showBin(false);
+    }
     if (g.kind === 'erase') {
       for (const op of g.inv) { applyOp(world, op); view.changed(op); }
       for (const l of ['f', 'g']) if (g.old[l].size) { const op = { o: 'cells', layer: l, cells: [...g.old[l]].map(([k, v]) => [...k.split(',').map(Number), v]) }; applyOp(world, op); view.changed(op); }
@@ -727,7 +852,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
 
   // ---------- the eraser: tap or brush; pieces poof, then floors, then painted ground ----------
   function delOps(p) {
-    const ops = PIECES[p.type].kind === 'wall' ? openingsOf(world, p.id).map((o) => ({ o: 'del', id: o.id })) : [];
+    const ops = PIECES[p.type].kind === 'wall' ? openingsOf(world, p.id).map((o) => ({ o: 'del', id: o.id })) : ridersOf(p).map((q) => ({ o: 'del', id: q.id }));
     ops.push({ o: 'del', id: p.id });
     return ops;
   }
@@ -895,11 +1020,21 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     } else {
       next = objectCandidate(o.type, { x: o.x + hit.x - g.start.x, z: o.z + hit.z - g.start.z }, e.altKey, o);
     }
-    if (!canPlace(world, pid, next)) return; // it simply won't go there
+    if (!canPlace(world, pid, next) || (def.kind !== 'opening' && def.kind !== 'wall' && seated?.why)) return; // it simply won't go there
     const op = { o: 'put', p: next };
     const before = world.pieces.get(o.id);
     applyOp(world, op);
     view.changed(op, before);
+    // what stands on it comes along (up or down with it too)
+    const dy = (next.y || 0) - (o.y || 0), dl = (next.lv || 0) - (o.lv || 0);
+    for (const q of g.riders || []) {
+      const r = { ...q, x: q.x + next.x - o.x, z: q.z + next.z - o.z, y: (q.y || 0) + dy };
+      if (dl) r.lv = (q.lv || 0) + dl;
+      if (!r.lv) delete r.lv;
+      const rop = { o: 'put', p: r };
+      applyOp(world, rop);
+      view.changed(rop);
+    }
   }
   function finishMove(g) {
     ui.showBin(false);
@@ -910,14 +1045,17 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       const back = { o: 'put', p: g.orig };
       applyOp(world, back);
       view.changed(back, now);
+      for (const q of g.riders || []) { const op = { o: 'put', p: q }; applyOp(world, op); view.changed(op); }
       select(null);
       commit(delOps(g.orig));
       ui.flash(`${PIECES[g.orig.type].label} removed`);
       return;
     }
-    if (now.x === g.orig.x && now.z === g.orig.z && now.t === g.orig.t && now.wall === g.orig.wall) return;
-    net.send({ t: 'ops', ops: [{ o: 'put', p: now }] });
-    record([{ o: 'put', p: now }], [{ o: 'put', p: g.orig }]);
+    if (now.x === g.orig.x && now.z === g.orig.z && now.t === g.orig.t && now.wall === g.orig.wall && (now.lv || 0) === (g.orig.lv || 0)) return;
+    const ops = [{ o: 'put', p: now }], inv = [{ o: 'put', p: g.orig }];
+    for (const q of g.riders || []) { const r = world.pieces.get(q.id); if (r) { ops.push({ o: 'put', p: r }); inv.push({ o: 'put', p: q }); } }
+    net.send({ t: 'ops', ops });
+    record(ops, inv);
     view.bounce(g.id);
   }
 
@@ -1097,6 +1235,9 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     level: (n) => setLevel(n),
   });
   kitsUI.setKit(kit);
+  // ---------- how you see walls: up, cutaway, down (yours alone, remembered) ----------
+  const wallsUI = createWallsUI((m) => view.setWallView(m), (label) => toast(label));
+
   function setLevel(n) {
     n = Math.max(0, Math.min(LEVELS.max - 1, n));
     const moved = n !== level;
@@ -1140,6 +1281,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     enter: () => enter(),
     myPlot: () => myPlot(),
     setKit: (id) => { kit = id; kitsUI.setKit(id); if (active && tab === 'build') setTab('build'); },
+    walls: (m) => wallsUI.set(m),
+    solid,
   });
 
   // ---------- every frame ----------
@@ -1148,6 +1291,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     refreshBuy();
     cam.update(dt);
     poof.update(dt);
+    stepMagnet(dt, t);
     // the build camera glides in, then is yours to pan, turn and zoom
     if (glide) {
       const k = 1 - Math.exp(-dt * BUILD.camera.glide);
@@ -1215,6 +1359,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     get active() { return active; },
     get world() { return world; },
     get pid() { return pid; },
+    /** Walls and solid pieces: stepPerson bumps into them, walk() finds a way round (src/build/solid.js). */
+    solid,
     /** A catalog shelf's picks, changed by its owner from outside Build too (src/places/catalog.js). */
     setPicks(id, picks) { const p = world.pieces.get(id); if (p && p.owner === pid) commit([{ o: 'put', p: { ...p, picks } }]); },
   };
