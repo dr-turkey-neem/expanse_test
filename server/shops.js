@@ -1,14 +1,18 @@
-// Player shops: the market hall south of the block (src/places/shops.js draws it). Four stalls;
-// a player rents one for the rest of their day and sells felt drawings they make on the drawing pad.
+// Player shops: the market hall south of the block (src/places/shops.js draws it). Stalls, shops and
+// a big store (UNITS in pic-rules.js); a player rents one for the rest of their day and sells felt
+// drawings they make on the drawing pad. A shop or big store's floor is also their land to build on
+// (src/build/rules.js reads block.world.stores); when the rent runs out, what's built there is cleared.
 //
-//   stalls   [{ owner: pid | null, name, until (ms), items: [drawing id] }]   stored as 'shop:stalls'
+//   stalls   [{ owner: pid | null, name, until (ms), items: [drawing id] }]   one per unit, stored as 'shop:units'
 //   drawing  { id, by: pid, name (maker), title, px, price, sold?, buyer? }    stored as 'dr:<id>'
 //
 // A drawing is 32×32 letters (PIC.chars: '.' is bare felt, '0'–'b' the twelve felt colors), never an
 // upload. Each drawing sells once: the buyer gets 'pic:<id>' in their owned list, which lets them
 // place a "Framed picture" piece showing it on their own land (Block.ops asks mayHang).
 // Only a stall's renter stocks, prices or takes down its items; every size is capped here.
-import { PIC, SHOPS } from '../src/places/pic-rules.js';
+import { PIC, SHOPS, KINDS, RANK, UNITS, OLD_STALLS, storeAt } from '../src/places/pic-rules.js';
+import { PIECES } from '../src/build/catalog.js';
+import { applyOp } from '../src/build/model.js';
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const PX = new RegExp(`^[${PIC.chars.replace('.', '\\.')}]{${PIC.size * PIC.size}}$`);
@@ -22,22 +26,45 @@ export class Shops {
   load() {
     return (this.loading ??= (async () => {
       const s = this.block.ctx.storage;
-      this.stalls = (await s.get('shop:stalls')) || Array.from({ length: SHOPS.stalls }, () => ({ owner: null, name: '', until: 0, items: [] }));
+      const empty = () => ({ owner: null, name: '', until: 0, items: [] });
+      this.stalls = (await s.get('shop:units')) || UNITS.map(empty);
+      const old = !(await s.get('shop:units')) && (await s.get('shop:stalls')); // the four stalls from before the hall had sizes
+      if (old) old.forEach((st, i) => { if (OLD_STALLS[i] != null) this.stalls[OLD_STALLS[i]] = st; });
+      while (this.stalls.length < UNITS.length) this.stalls.push(empty());
       this.pics = new Map();
       for (const d of (await s.list({ prefix: 'dr:' })).values()) this.pics.set(d.id, d);
+      this.gone = [];
+      this.cleared = [];
+      this.block.world.stores = this.stalls;
       this.expire();
     })());
   }
 
-  /** Frees stalls whose day is over; their unsold drawings go with them. */
+  /** Frees units whose day is over: their unsold drawings go with them, and what was built in a store is cleared. */
   expire() {
-    const gone = [];
-    for (const st of this.stalls) {
+    let any = false;
+    for (const [i, st] of this.stalls.entries()) {
       if (!st.owner || st.until > Date.now()) continue;
-      for (const id of st.items) if (!this.pics.get(id)?.sold) { this.pics.delete(id); gone.push(`dr:${id}`); }
-      Object.assign(st, { owner: null, name: '', until: 0, items: [] });
+      any = true;
+      this.vacate(i);
     }
-    return gone;
+    return any;
+  }
+  /** Empties unit `i`: unsold drawings and built pieces are deleted (and saved, broadcast by tell()). */
+  vacate(i, keepItems = false) {
+    const st = this.stalls[i];
+    if (!keepItems) for (const id of st.items) if (!this.pics.get(id)?.sold) { this.pics.delete(id); this.gone.push(`dr:${id}`); }
+    if (KINDS[UNITS[i].kind].build) this.clearStore(i);
+    Object.assign(st, { owner: null, name: '', until: 0, items: [] });
+  }
+  clearStore(i) {
+    const w = this.block.world;
+    for (const p of [...w.pieces.values()]) {
+      if (!p || PIECES[p.type]?.kind === 'opening' || storeAt(p.x, p.z) !== i) continue;
+      const ids = [p.id];
+      if (PIECES[p.type]?.kind === 'wall') for (const q of w.pieces.values()) if (q.wall === p.id) ids.push(q.id);
+      for (const id of ids) { applyOp(w, { o: 'del', id }); this.cleared.push(id); }
+    }
   }
 
   /** What everyone sees: the stalls and the drawings in them. */
@@ -54,10 +81,22 @@ export class Shops {
   }
 
   async tell() {
-    const gone = this.expire();
-    if (gone.length) await this.block.ctx.storage.delete(gone);
-    await this.block.ctx.storage.put('shop:stalls', this.stalls);
+    this.expire();
+    this.block.world.stores = this.stalls; // the world may have been replaced (a block reset)
+    const s = this.block.ctx.storage;
+    const gone = [...this.gone.splice(0), ...this.cleared.map((id) => `pc:${id}`)];
+    const cleared = this.cleared.splice(0);
+    for (let k = 0; k < gone.length; k += 128) await s.delete(gone.slice(k, k + 128));
+    await s.put('shop:units', this.stalls);
+    if (cleared.length) this.block.broadcast(JSON.stringify({ t: 'ops', by: null, ops: cleared.map((id) => ({ o: 'del', id })) }));
     this.block.broadcast(JSON.stringify(this.view()));
+  }
+
+  /** Called now and then (and before building): lets go of units whose day is over. */
+  async sweep() {
+    await this.load();
+    this.block.world.stores = this.stalls;
+    if (this.expire()) await this.tell();
   }
 
   /** May `pid` put (or keep) this piece? A framed picture needs a drawing they bought. */
@@ -71,8 +110,9 @@ export class Shops {
     await this.load();
     const reply = (r) => conn.send(JSON.stringify({ t: 'shopReply', req: m.req, ...r }));
     const name = conn.state?.name || 'Someone';
-    if (this.expire().length) await this.tell();
+    if (this.expire()) await this.tell();
     const mine = this.stalls.findIndex((st) => st.owner === pid);
+    const cap = (i) => KINDS[UNITS[i].kind].pics;
 
     if (m.a === 'pics') { // drawings framed on someone's land, which this page hasn't seen yet
       const ids = Array.isArray(m.ids) ? m.ids.slice(0, 40) : [];
@@ -85,23 +125,30 @@ export class Shops {
       const n = Math.trunc(+m.stall);
       const st = this.stalls[n];
       if (!st) return reply({ ok: false, msg: 'There is no such stall.' });
-      if (mine >= 0) return reply({ ok: false, msg: 'You already have a stall today.' });
-      if (st.owner) return reply({ ok: false, msg: `${st.name} has this stall today.` });
-      const r = await this.block.spend(pid, SHOPS.rent, 'stall');
+      const k = KINDS[UNITS[n].kind];
+      if (st.owner) return reply({ ok: false, msg: `${st.name} has this ${k.label.toLowerCase()} today.` });
+      // one each: you may move up to a bigger size (one tap, no refund), never sideways or down
+      if (mine >= 0 && RANK[UNITS[mine].kind] >= RANK[UNITS[n].kind]) return reply({ ok: false, msg: `You already have a ${KINDS[UNITS[mine].kind].label.toLowerCase()} today.` });
+      const r = await this.block.spend(pid, k.rent, UNITS[n].kind === 'stall' ? 'stall' : 'store');
       if (!r.ok) return reply(r);
       // "the rest of the day": the page says when its midnight is; kept between one and 24 hours from now
       const now = Date.now();
       const until = Math.min(now + 24 * 3600e3, Math.max(now + 3600e3, Math.trunc(+m.until) || 0));
-      Object.assign(st, { owner: pid, name, until, items: [] });
+      const items = mine >= 0 ? this.stalls[mine].items.slice(0, k.pics) : []; // your pictures come with you
+      if (mine >= 0) {
+        for (const id of this.stalls[mine].items.slice(k.pics)) { this.pics.delete(id); this.gone.push(`dr:${id}`); }
+        this.vacate(mine, true);
+      }
+      Object.assign(st, { owner: pid, name, until, items });
       await this.tell();
       reply({ ok: true });
-      return this.block.news?.(`${name} opened a stall at the market hall`, 'note');
+      return this.block.news?.(`${name} opened a ${k.label.toLowerCase()} at the market hall`, 'note');
     }
 
     if (m.a === 'stock') {
       const st = this.stalls[mine];
       if (!st) return reply({ ok: false, msg: 'Rent a stall first.' });
-      if (st.items.length >= SHOPS.perStall) return reply({ ok: false, msg: `A stall holds ${SHOPS.perStall} pictures. Take one down first.` });
+      if (st.items.length >= cap(mine)) return reply({ ok: false, msg: `Yours holds ${cap(mine)} pictures. Take one down first.` });
       const title = clean(m.title, PIC.title);
       const price = Math.trunc(+m.price);
       if (!title) return reply({ ok: false, msg: 'Give it a title.' });

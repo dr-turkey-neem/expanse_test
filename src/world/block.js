@@ -151,7 +151,7 @@ export function buildBlock(scene) {
     if (ax < HALF + 2 && az < HALF + 2) continue;
     const inGrowth = ax < grow && az < grow;
     if (inGrowth && r() > 0.12) continue;
-    const roll = r(), into = templeClear(x, z) ? scrap : root;
+    const roll = r(), into = templeClear(x, z) || (Math.abs(x) < 19 && z > 46 && z < 69) ? scrap : root; // nor in the market hall (src/places/shops.js)
     if (roll < 0.55) tree(into, x, z, 0.9 + r() * 0.9, r, 1);
     else if (roll < 0.88) pine(into, x, z, 1 + r() * 1.2, r);
     else rock(into, x, z, 1.5 + r() * 2.5, r);

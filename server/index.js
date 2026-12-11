@@ -256,6 +256,7 @@ export class Block extends Server {
     for (const c of this.getConnections()) if (c.state?.pid && !here.has(c.state.pid)) here.set(c.state.pid, c.state);
     if (!here.size) return;
     this.neighbors.wake();
+    await this.shops().sweep(); // a market store whose rent ran out lets go of what was built in it
     await this.earn(here, COINS.tick);
     await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
   }
@@ -311,6 +312,7 @@ export class Block extends Server {
 
   /** Applies what it may, tells everyone else, and sends the sender the truth for anything refused. */
   async ops(conn, pid, ops) {
+    await this.shops().sweep(); // the market hall's stores are land too, for their renters (world.stores)
     const w = this.world;
     const ok = [], fix = [];
     const puts = new Map(), dels = new Set(), chunks = new Set();

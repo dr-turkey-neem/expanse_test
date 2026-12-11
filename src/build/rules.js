@@ -3,13 +3,18 @@
 //   a shared edge  only its two neighbors; each piece belongs to whoever placed it
 //   the plaza      nobody
 //   your tiers     only you, once opened
+//   a store        only its renter, until the rent runs out (a shop or big store at the market hall:
+//                  world.stores is the hall's units, kept by server/shops.js and src/places/shops.js)
 import { BUILD, BLOCK } from '../config.js';
 import { CELL, HALF, spaceAt } from '../world/layout.js';
 import { PIECES } from './catalog.js';
 import { axis, cellMid, openingsOf, wallEnds, wallHeight } from './model.js';
+import { storeAt } from '../places/pic-rules.js';
 
-/** What kind of land a point is on: plot, edge, plaza, tier, or null (the wild). */
+/** What kind of land a point is on: plot, edge, plaza, tier, store, or null (the wild). */
 export function zoneAt(x, z) {
+  const st = storeAt(x, z);
+  if (st >= 0) return { kind: 'store', n: st };
   const s = spaceAt(x, z);
   if (s) {
     if (s.kind === 'plot') return { kind: 'plot', plot: s.id };
@@ -39,6 +44,10 @@ export function canBuildAt(world, pid, x, z) {
   if (!zn) return false;
   if (zn.kind === 'plot') return world.plots[zn.plot]?.owner === pid;
   if (zn.kind === 'edge') return zn.plots.some((p) => world.plots[p]?.owner === pid);
+  if (zn.kind === 'store') {
+    const u = world.stores?.[zn.n];
+    return !!u && u.owner === pid && u.until > Date.now();
+  }
   if (zn.kind === 'tier') {
     const pl = world.plots[zn.plot];
     return pl?.owner === pid && !!pl.tiers?.[zn.n - 1];
