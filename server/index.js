@@ -11,6 +11,7 @@ import { BLOCK, BODIES, COINS } from '../src/config.js';
 import { Fortune } from './fortune.js';
 import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
+import { Cast } from './npcs.js';
 import { layShowcase } from './showcase.js';
 import { News } from './news.js';
 import { Shops } from './shops.js';
@@ -64,9 +65,10 @@ export class Block extends Server {
   onConnect(conn) {
     const players = [];
     for (const c of this.getConnections()) if (c.id !== conn.id && c.state?.name) players.push({ id: c.id, ...c.state });
-    players.push(...this.neighbors.list());
+    players.push(...this.neighbors.list(), ...this.cast().list());
     conn.send(JSON.stringify({ t: 'welcome', you: conn.id, players }));
     this.neighbors.catchUp(conn);
+    this.cast().catchUp(conn); // the shopkeeper, the cat, the musician, the mail carrier (server/npcs.js)
     this.shops().catchUp(conn); // the market hall's stalls (server/shops.js)
     this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
     this.games().tag.catchUp(conn);
@@ -132,6 +134,7 @@ export class Block extends Server {
       this.sendCoins(pid, {}, conn);
       if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
       this.neighbors.wake();
+      this.cast().wake();
       this.drops().wake();
       await this.newsDesk().hello(conn, pid, state.name, isNew).catch(() => {}); // the paper never stops a hello
     }
@@ -182,6 +185,7 @@ export class Block extends Server {
    *  Kinds pick the felt icon (KINDS there); a `key` makes it news only once. */
   news(text, kind = 'note', key = '') { return this.newsDesk().add(text, kind, key).catch(() => {}); }
   newsDesk() { return (this.paper ??= new News(this)); }
+  cast() { return (this.castFolk ??= new Cast(this)); } // felt folk who aren't neighbors (server/npcs.js)
   shops() { return (this.shopHall ??= new Shops(this)); } // the market hall south of the block (server/shops.js)
 
   // ---------- coins ----------
@@ -256,6 +260,7 @@ export class Block extends Server {
     for (const c of this.getConnections()) if (c.state?.pid && !here.has(c.state.pid)) here.set(c.state.pid, c.state);
     if (!here.size) return;
     this.neighbors.wake();
+    this.cast().wake();
     await this.earn(here, COINS.tick);
     await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
   }
@@ -397,6 +402,8 @@ export class Block extends Server {
     this.lastReset = Date.now();
     const s = this.ctx.storage;
     this.neighbors.stop();
+    this.castFolk?.stop();
+    this.castFolk = null;
     await s.deleteAll();
     this.world = emptyWorld();
     this.wallets = new Map();
@@ -437,6 +444,7 @@ export class Block extends Server {
     if (this.neighbors.people().size) {
       await s.setAlarm(Date.now() + COINS.tick * 1000);
       this.neighbors.wake();
+      this.cast().wake();
     }
     return { ok: true, pieces: this.world.pieces.size, showcase: sc && { plot: sc.plot, owner: sc.owner, skipped: sc.skipped } };
   }

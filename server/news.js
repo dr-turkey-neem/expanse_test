@@ -41,7 +41,7 @@ export const NEWS = {
 export const KINDS = ['arrive', 'home', 'land', 'room', 'tower', 'castle', 'shelf', 'neighbor', 'fortune', 'best', 'goal', 'tag', 'note'];
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-export const NEIGHBOR_MADE = { fern: 'garden', pip: 'shed', wren: 'reading corner' };
+export const NEIGHBOR_MADE = { fern: 'garden', pip: 'shed', wren: 'reading corner', moss: 'pottery', vega: 'observatory' };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class News {

@@ -17,6 +17,7 @@ import { createNews } from './places/news.js';
 import { createShops } from './places/shops.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
+import { markNpc, npcMessage, stepNpcs } from './people/npcs.js';
 import { sound } from './audio/index.js';
 import { createBubbles } from './places/bubble.js';
 import { createBall } from './places/ball.js';
@@ -90,7 +91,8 @@ function addOther(p) {
   a.label.className = 'label';
   a.label.textContent = p.name;
   labels.append(a.label);
-  if (p.neighbor) markNeighbor(a, p); // an agent neighbor the block runs (server/neighbors.js)
+  if (p.npc) markNpc(a, p); // the block's felt folk: shopkeeper, cat, musician, mail carrier (server/npcs.js)
+  else if (p.neighbor) markNeighbor(a, p); // an agent neighbor the block runs (server/neighbors.js)
   others.set(p.id, a);
   hud.setCount(people());
 }
@@ -126,7 +128,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); ball?.onMessage(m); tag?.onMessage(m); temple?.onMessage(m); coins?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); news?.onMessage(m); shops?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others) || npcMessage(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); ball?.onMessage(m); tag?.onMessage(m); temple?.onMessage(m); coins?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); news?.onMessage(m); shops?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -283,6 +285,7 @@ function frame() {
   }
   if (!you.target && you.speed < 0.2) you.maxSpeed = MOVE.walk;
   for (const a of others.values()) stepPerson(a, dt, t, colliders, builder.solid);
+  stepNpcs(you, others, t);
   net.tick(performance.now(), you.speed);
 
   // camera: glide between zoom levels; follow you

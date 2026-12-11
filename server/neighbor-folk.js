@@ -101,6 +101,64 @@ export const FOLK = [
       leaving: 'It is getting lively. I will read somewhere quieter. Bye!',
     },
   },
+  {
+    id: 'moss',
+    name: 'Moss',
+    color: '#b5643e',
+    look: { glow: 'soft', trail: 'calm', eyes: 'ovals', hat: 'leaf' },
+    likes: { home: 5, edge: 2, fountain: 2, fortune: 1, visit: 2 },
+    wave: 'bounce',
+    plan: [ // a potter: a little clay workshop, pots drying outside
+      { wall: [5, 5, 8.5, 5], mat: 'plaster', key: 'back' },
+      { wall: [8.5, 5, 8.5, 8.5], mat: 'plaster', key: 'right' },
+      { wall: [5, 8.5, 5, 5], mat: 'plaster', key: 'side' },
+      { type: 'window', on: 'right', t: 0 },
+      { paint: 't', layer: 'f', a: [5, 8.5], b: [5, 8.5] },
+      { type: 'counter', a: 6.8, b: 5.8, r: 'plaza' },
+      { type: 'plant', a: 4, b: 10 },
+      { type: 'plant', a: 5.2, b: 10.6 },
+      { type: 'rock', a: 10.5, b: 5 },
+      { type: 'stool', a: 6.8, b: 7.2 },
+      { type: 'plant', a: 10.5, b: 10 },
+      { type: 'shelf', a: 3.2, b: 12.5, r: 'path', picks: ['stack', 'pond'] },
+    ],
+    lines: {
+      hello: ['Hello {name}! Mind the wet pots.', '{name}! I have clay on my hands, so no hugs.', 'Hi {name}. Want to see a wobbly bowl?', 'Oh, {name}! Pull up a stool.'],
+      idle: ['A pot is just a hole with clay around it.', 'This one came out a bit lopsided. I like it more.', 'The kiln says one more hour.', 'Everything is better slightly crooked.'],
+      build: ['There. Still drying.', 'Shaped by hand, every one.', 'Clay first, then everything else.', 'That one holds water. Probably.'],
+      bye: "It's all yours! Keep the pots, I'll make more.",
+      leaving: 'Too many feet near my pots! I will find a quieter wheel. Bye!',
+    },
+  },
+  {
+    id: 'vega',
+    name: 'Vega',
+    color: '#3b5b92',
+    look: { glow: 'radiant', trail: 'stardust', eyes: 'sparkly', hat: 'halo' },
+    likes: { home: 4, sit: 2, edge: 1, fountain: 3, fortune: 2, visit: 1 },
+    wave: 'wave',
+    plan: [ // a stargazer: a little paper observatory, lights to see by, an antenna for a telescope
+      { wall: [5, 5, 9, 5], mat: 'paper', key: 'back' },
+      { wall: [9, 5, 9, 9], mat: 'paper', key: 'right' },
+      { wall: [9, 9, 5, 9], mat: 'paper', key: 'front' },
+      { wall: [5, 9, 5, 5], mat: 'paper', key: 'side' },
+      { type: 'door', on: 'side', t: 0 },
+      { type: 'window', on: 'front', t: 0 },
+      { paint: 'n', layer: 'f', a: [5, 9], b: [5, 9] },
+      { type: 'antenna', a: 11, b: 6 },
+      { type: 'roundRug', a: 11, b: 10 },
+      { type: 'stool', a: 11, b: 10.2 },
+      { type: 'lantern', a: 3.6, b: 5.4 },
+      { type: 'fairyLights', a: 7, b: 11.5, r: 'plaza' },
+    ],
+    lines: {
+      hello: ['Hello {name}. The stars are out somewhere.', '{name}! Did you see that? No? Next time.', 'Hi {name}. Look up sometime.', '{name}, have you ever counted the lamps? I have.'],
+      idle: ['Seven stars in that one. Or eight.', 'The sky is the biggest plaza.', 'Clouds again. I will wait.', 'The fountain makes a good mirror for the moon.'],
+      build: ['Closer to the sky now.', 'That should catch the starlight.', 'Every observatory starts small.'],
+      bye: "It's all yours! Keep watching the sky for me.",
+      leaving: 'It is too bright with everyone here. I will stargaze elsewhere. Bye!',
+    },
+  },
 ];
 
 /** What a neighbor says when it passes your plot, by what you've built most of. */
@@ -126,5 +184,5 @@ export const MANNERS = {
   firstBuild: 4, // s after arriving before the first piece
   buildEvery: [22, 36], // s between pieces
   think: 400, // ms between looks at what's going on (2.5 a second): moves only go out when a walk starts
-  max: 2, // neighbors in a block at most
+  max: 3, // neighbors in a block at most (and never more than the free plots: server/neighbors.js balance)
 };
