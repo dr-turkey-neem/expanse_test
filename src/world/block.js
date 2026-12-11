@@ -6,6 +6,8 @@ import {
   makeMaterials, mat, box, cyl, ground, tree, pine, bush, rock, flowers, bench, lampPost, sign, planter,
   fountain, storefront, fortuneTent, newsKiosk, mergeStatic, makeHalos,
 } from './props.js';
+import { buildTemple } from './temple.js';
+import { templeClear } from './temple-plan.js';
 
 export function buildBlock(scene) {
   makeMaterials();
@@ -23,7 +25,7 @@ export function buildBlock(scene) {
     ground(root, S, S, sp.kind === 'plaza' ? mat.pavers : sp.kind === 'edge' ? mat.edgeGrass : mat.grass, cx, cz);
     // curbs on all four sides; an opening toward every neighbour inside the block
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const inside = Math.abs(sp.gx + dx) <= 1 && Math.abs(sp.gz + dz) <= 1;
+      const inside = (Math.abs(sp.gx + dx) <= 1 && Math.abs(sp.gz + dz) <= 1) || (sp.id === 'e12' && dz === -1); // e12's north curb opens onto the temple path
       const ex = cx + (dx * CELL) / 2 - dx * 0.2, ez = cz + (dz * CELL) / 2 - dz * 0.2;
       const along = dx === 0; // curb runs along x
       if (inside) {
@@ -88,17 +90,21 @@ export function buildBlock(scene) {
 
   // ---- the wild: woods and rocks beyond the block, thinner on the land plots can grow into ----
   const grow = HALF + 36 + 4;
+  const scrap = new THREE.Group(); // trees on the temple's path and grounds are made and dropped, so the rest of the woods stay as they were
   for (let i = 0; i < 900; i++) {
     const x = (r() - 0.5) * 560, z = (r() - 0.5) * 560;
     const ax = Math.abs(x), az = Math.abs(z);
     if (ax < HALF + 2 && az < HALF + 2) continue;
     const inGrowth = ax < grow && az < grow;
     if (inGrowth && r() > 0.12) continue;
-    const roll = r();
-    if (roll < 0.55) tree(root, x, z, 0.9 + r() * 0.9, r, 1);
-    else if (roll < 0.88) pine(root, x, z, 1 + r() * 1.2, r);
-    else rock(root, x, z, 1.5 + r() * 2.5, r);
+    const roll = r(), into = templeClear(x, z) ? scrap : root;
+    if (roll < 0.55) tree(into, x, z, 0.9 + r() * 0.9, r, 1);
+    else if (roll < 0.88) pine(into, x, z, 1 + r() * 1.2, r);
+    else rock(into, x, z, 1.5 + r() * 2.5, r);
   }
+
+  // ---- the temple up the path north of the block (src/world/temple.js) ----
+  buildTemple(root, colliders, rng(11));
 
   mergeStatic(root);
   const halos = makeHalos(root);
