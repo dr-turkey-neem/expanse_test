@@ -6,6 +6,7 @@ import { TABS } from './catalog.js';
 export const ICONS = {
   eraser: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 3.6l5.8 5.8-9.2 9.2H6.8l-3.2-3.2z" fill="#f4b3aa" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 9.6l5.8 5.8" stroke="currentColor" stroke-width="1.7"/><path d="M12 20.4h8.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
   bin: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
+  box: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5" fill="#f4b3aa55" stroke-dasharray="3 2.6"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg>',
   home: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5M6.5 9.5V19h11V9.5"/></svg>',
 };
 
@@ -82,8 +83,30 @@ const CSS = `
 .bx-item.land span{color:#3b2a08}
 .bx-item.erase-card .sw{display:grid;place-items:center;background:#f6e1dc}
 .bx-item.erase-card svg{width:30px;height:30px;color:#8a2c24}
+.bx-tabs .clear{display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #0000001a;color:#243b37;margin-left:4px}
+.bx-tabs .clear[aria-pressed=true]{background:#b8463c;border-color:#b8463c;color:#fff!important}
+.bx-tabs .clear svg{width:17px;height:17px;flex:0 0 auto}
+.bx-clear{position:absolute;left:50%;bottom:calc(var(--h,150px) + 12px);transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;flex-wrap:wrap;justify-content:center;
+  max-width:calc(100vw - 16px);background:#fffef9f5;border-radius:18px;padding:7px 8px 7px 14px;font-size:14px;font-weight:600;box-shadow:0 4px 16px #0003;backdrop-filter:blur(8px)}
+.bx-clear .n{color:#8a2c24;font-weight:750}
+.bx-clear label{display:flex;align-items:center;gap:5px;font-size:13px;color:#3d4c48;cursor:pointer}
+.bx-clear input{width:17px;height:17px;accent-color:#b8463c;margin:0}
+.bx-clear .go{background:#c2493f;color:#fff!important;border:0;border-radius:14px;padding:6px 14px;font-weight:750}
+.bx-clear .go:disabled{opacity:.4;cursor:default}
+.bx-clear .x{background:none;border:0;padding:4px 8px;font-size:16px;color:#59645d}
+.bx-confirm{position:absolute;inset:0;pointer-events:auto;background:#1b2b2866;display:grid;place-items:center;padding:16px;z-index:2}
+.bx-confirm>div{background:#fffef9;border-radius:18px;padding:18px 18px 14px;max-width:360px;box-shadow:0 10px 40px #0004}
+.bx-confirm h3{margin:0 0 6px;font-size:17px}
+.bx-confirm p{margin:0 0 14px;font-size:14.5px;color:#3d4c48}
+.bx-confirm .row{display:flex;gap:8px;justify-content:flex-end}
+.bx-confirm button{border:1px solid #0000001a;background:#fff;border-radius:14px;padding:8px 16px;font-weight:700}
+.bx-confirm .yes{background:#c2493f;border-color:#c2493f;color:#fff!important}
+.bx-item.reset{background:#f6e1dc;border-color:#f6e1dc}
+.bx-item.reset .sw{display:grid;place-items:center;font-size:24px;background:#fff;border:1.5px dashed #c2493f;color:#8a2c24}
+.bx-item.reset span{color:#8a2c24}
+@media (max-width:640px){.bx-tabs .clear .w{display:none}.bx-tabs .clear{padding:5px 8px;margin-left:2px}}
 @media (max-width:640px){.bx-top .home .w{display:none}.bx-tabs .erase .w{font-size:12.5px}.bx-tabs .erase{padding:5px 8px;margin-left:2px}body.building #hud .top .group:first-child{display:none}}
-@media (max-width:400px){#bx .bx-tabs button{padding:6px 6px;font-size:12.5px}#bx .bx-tabs .turn,#bx .bx-tabs .erase{padding:5px 8px}}
+@media (max-width:400px){#bx .bx-tabs button{padding:6px 6px;font-size:12.5px}#bx .bx-tabs .turn,#bx .bx-tabs .erase,#bx .bx-tabs .clear{padding:5px 8px}}
 body.building #hud .bottom, body.building #times{display:none!important}
 @media (max-width:640px){.bx-item{width:68px}.bx-item img,.bx-item .sw{width:56px;height:46px}.bx-tabs{gap:0;padding:0 6px 4px}.bx-tabs button{padding:6px 8px;font-size:13px}.bx-tabs .turn{padding:6px 10px}.bx-tabs .turn .w{display:none}.bx-hint{padding:0 12px 4px}}
 `;
@@ -107,6 +130,8 @@ export function createUI(on) {
     <button class="bx-del" hidden title="Remove (Delete)" aria-label="Remove">${ICONS.bin}</button>
     <div class="bx-why" hidden></div>
     <div class="bx-pill" hidden><span></span><button>Undo</button></div>
+    <div class="bx-clear" hidden><span class="n"></span><label><input type="checkbox"> Include floors above</label><button class="go">Remove</button><button class="x" aria-label="Clear the selection">✕</button></div>
+    <div class="bx-confirm" hidden><div role="dialog" aria-modal="true"><h3></h3><p></p><div class="row"><button class="no">Keep it</button><button class="yes"></button></div></div></div>
     <div class="bx-tray">
       <div class="bx-tabs"></div>
       <div class="bx-hint"></div>
@@ -152,8 +177,25 @@ export function createUI(on) {
   erase.setAttribute('aria-label', 'Remove tool');
   erase.onclick = on.erase;
   tabs.append(erase);
+  const clear = document.createElement('button');
+  clear.className = 'clear';
+  clear.innerHTML = `${ICONS.box}<span class="w">Clear area</span>`;
+  clear.title = 'Clear area: drag a box over things of yours, then remove them all (C)';
+  clear.setAttribute('aria-label', 'Clear area tool');
+  clear.onclick = on.clear;
+  tabs.append(clear);
+  // the Clear area bar: "14 pieces · Include floors above · Remove · ✕"
+  const bar = $('.bx-clear'), above = bar.querySelector('input'), go = bar.querySelector('.go');
+  above.onchange = () => on.clearAbove(above.checked);
+  go.onclick = () => on.clearGo();
+  bar.querySelector('.x').onclick = () => on.clearCancel();
+  const ask = $('.bx-confirm');
+  let yesAction = null;
+  ask.querySelector('.no').onclick = () => { ask.hidden = true; yesAction = null; };
+  ask.querySelector('.yes').onclick = () => { ask.hidden = true; const a = yesAction; yesAction = null; a?.(); };
+  ask.onclick = (e) => { if (e.target === ask) { ask.hidden = true; yesAction = null; } };
   // keep page gestures out of the tools
-  for (const n of [tray, top, row, main, buy, del, pill]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
+  for (const n of [tray, top, row, main, buy, del, pill, bar, ask]) n.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   return {
     tray,
@@ -177,7 +219,7 @@ export function createUI(on) {
       document.body.classList.toggle('building', active);
       top.hidden = !active;
       tray.classList.toggle('open', active);
-      if (!active) { row.hidden = true; del.hidden = true; why.hidden = true; pill.hidden = true; bin.classList.remove('in', 'hot'); }
+      if (!active) { row.hidden = true; del.hidden = true; why.hidden = true; pill.hidden = true; bar.hidden = true; ask.hidden = true; bin.classList.remove('in', 'hot'); }
     },
     setTab(id) { tabs.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === id)); },
     setItems(list) {
@@ -228,6 +270,26 @@ export function createUI(on) {
     },
     hideRow() { row.hidden = true; },
     setErase(on) { erase.setAttribute('aria-pressed', !!on); },
+    setClear(on) { clear.setAttribute('aria-pressed', !!on); },
+    /** The Clear area bar: null hides it; else { text, above, n } (n = how many things the Remove button takes). */
+    clearBar(s) {
+      bar.hidden = !s;
+      if (!s) return;
+      bar.style.setProperty('--h', `${tray.offsetHeight}px`);
+      bar.querySelector('.n').textContent = s.text;
+      above.checked = !!s.above;
+      go.disabled = !s.n;
+      if (s.n) pill.hidden = true;
+    },
+    /** A yes/no card over everything: confirm(title, text, yesLabel, onYes). */
+    confirm(title, text, yes, act) {
+      ask.querySelector('h3').textContent = title;
+      ask.querySelector('p').textContent = text;
+      ask.querySelector('.yes').textContent = yes;
+      yesAction = act;
+      ask.hidden = false;
+      ask.querySelector('.no').focus();
+    },
     /** The round remove button beside a picked piece (or hidden with null). */
     placeDel(x, y) {
       del.hidden = x === null;

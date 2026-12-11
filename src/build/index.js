@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BUILD, BLOCK } from '../config.js';
 import { PIECES, PAINTS, WALL_MATS, TRAY, KITS, LEVELS } from './catalog.js';
 import { applyOp, inverseOf, unpackWorld, emptyWorld, wallEnds, openingsOf, openingPose, axis, cellOf, cellMid, ck, levelY, lvOf, wallHeight } from './model.js';
-import { canEdit, canPlace, canPaint, openingFits, snap, zoneAt } from './rules.js';
+import { canEdit, canPlace, canPaint, canBuildAt, openingFits, snap, zoneAt } from './rules.js';
 import { roomAt } from './rooms.js';
 import { createView } from './view.js';
 import { createSolid } from './solid.js';
@@ -35,7 +35,9 @@ const hintFor = {
   wallpaint: 'Brush across walls',
   idle: 'Tap something of yours to change it · drag the ground to look around',
   erase: 'Tap or brush over things to remove them · Undo brings them back',
+  clear: 'Drag a box over things of yours on this storey · then Remove takes them all',
 };
+const BATCH = 200; // ops per message: the room takes up to 500 at a time (server/index.js)
 const RED = new THREE.Color('#e0473a');
 
 export function createBuilder({ scene, camera, controls, renderer, viewport, net, you }) {
@@ -79,13 +81,14 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       view.changed(op, before);
       if (bounce && op.o === 'put' && !before) view.bounce(op.p.id);
     }
-    if (send) net.send({ t: 'ops', ops });
+    if (send) for (let i = 0; i < ops.length; i += BATCH) net.send({ t: 'ops', ops: ops.slice(i, i + BATCH) });
     return inv;
   }
   function commit(ops, opts) {
     if (!ops.length) return;
     const inv = apply(ops, opts);
     record(ops, inv);
+    if (box) showBox();
   }
   function record(ops, inv) {
     undoStack.push({ ops, inv });
@@ -111,6 +114,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (selected && !world.pieces.get(selected)) select(null);
     floorSel = null;
     clearFloorSel();
+    if (box) showBox();
     ui.setUndo(undoStack.length > 0, redoStack.length > 0);
   }
 
@@ -149,9 +153,12 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
         if (m.t === 'ops' && op.o === 'put' && !before) view.bounce(op.p.id);
       }
       if (selected && !world.pieces.get(selected)) select(null);
+      if (box) showBox(); // the red glow keeps up with what others change
     }
   }
   const myPlot = () => Object.keys(world.plots).find((k) => world.plots[k].owner === pid);
+  /** Are you standing on land you may build on (your plot, an open tier, a shared edge beside your plot)? */
+  const standingOnMine = () => canBuildAt(world, pid, you.root.position.x, you.root.position.z);
 
   // ---------- Claim / Build ----------
   let mainKey = '';
@@ -160,7 +167,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     const mine = myPlot();
     let key, label, action, claim = false;
     if (active) key = 'none';
-    else if (mine) { key = 'build'; label = 'Build'; action = enter; }
+    else if (mine) { // Build opens where you stand if you may build there, else it takes you to your plot
+      const here = standingOnMine();
+      key = here ? 'build' : 'build-home'; label = here ? 'Build' : 'Build on my plot'; action = enter;
+    }
     else {
       const s = spaceAt(you.root.position.x, you.root.position.z);
       if (s?.kind === 'plot' && !world.plots[s.id]?.owner) {
@@ -216,7 +226,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     Object.assign(saved, { radius: sph.radius, phi: sph.phi });
     back = null;
     cam.setBuilding(true, land.bounds()); // the camera is the builder's now: drag pans, two fingers pan, pinch and turn
-    goHome();
+    if (standingOnMine()) { // build right where you are: the camera settles over you, not over your plot's middle
+      const narrow = THREE.MathUtils.clamp(0.9 / camera.aspect, 1, BUILD.camera.phoneZoomOut);
+      glide = { target: new THREE.Vector3(you.root.position.x, 0, you.root.position.z), dist: BUILD.camera.distance * 0.55 * narrow, polar: BUILD.camera.polar };
+    } else goHome();
     view.setOverlay(true, pid);
     ui.setMode(true);
     kitsUI.showLevels(true);
@@ -267,6 +280,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     kitsUI.showKits(id === 'build');
     const nt = id === 'land' && land.nextTier();
     if (nt) list.unshift({ tool: 'land', key: 'land', label: `More land · tier ${nt.n} · ${nt.price}`, cls: 'land', icon: '＋' });
+    if (id === 'land' && myPlot()) list.push({ tool: 'reset', key: 'reset', label: 'Start my plot over', cls: 'reset', icon: '↺' });
     ui.setItems(list);
     ui.setArmed(tool ? itemKey(tool) : null);
     marketUI.decorate(id === 'market' ? list : []);
@@ -276,13 +290,14 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     else ui.setHint(tool ? hintFor[hintKey(tool)] : hintFor.idle);
     renderThumbs(list);
   }
-  const hintKey = (t) => (t.tool === 'erase' ? 'erase' : t.tool === 'place' ? (PIECES[t.type].kind === 'opening' ? 'opening' : 'place') : t.tool === 'paint' && (t.layer === 'f' || PAINTS[t.code]?.layer === 'f') ? 'floor' : t.tool);
+  const hintKey = (t) => (t.tool === 'erase' || t.tool === 'clear' ? t.tool : t.tool === 'place' ? (PIECES[t.type].kind === 'opening' ? 'opening' : 'place') : t.tool === 'paint' && (t.layer === 'f' || PAINTS[t.code]?.layer === 'f') ? 'floor' : t.tool);
   function arm(it) {
     if (it.tool === 'land') { // "more land": glide over to the next tier; its price tag wiggles
       const at = land.focusTier();
       if (at) glide = { target: at, dist: Math.max(BUILD.camera.distance, camera.position.distanceTo(controls.target)), polar: BUILD.camera.polar };
       return;
     }
+    if (it.tool === 'reset') return startOver();
     if (tool && itemKey(tool) === itemKey(it)) return disarm();
     if (it.type && isLocked(it.type)) return marketUI.offer(it.type, thumbs.get(it.type)); // a Felt Market piece you haven't unlocked
     select(null);
@@ -294,6 +309,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (it.tool === 'wall') wallMat = it.mat || (WALL_MATS[wallMat].kit ? 'plaster' : wallMat); // a kit's wall draws in its own material
     ui.setArmed(itemKey(it));
     ui.setErase(it.tool === 'erase');
+    ui.setClear(it.tool === 'clear');
+    if (it.tool !== 'clear') setBox(null);
     ui.setHint(hintFor[hintKey(it)]);
     ui.setTurn(it.tool === 'place' && PIECES[it.type].kind !== 'opening');
   }
@@ -303,11 +320,144 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     ui.why(null);
     ui.setArmed(null);
     ui.setErase(false);
+    ui.setClear(false);
+    setBox(null);
     ui.setHint(hintFor.idle);
     ui.setTurn(false); // nothing to turn until you pick a piece (a picked piece turns from its own row)
     hoverRing.visible = false;
   }
   const toggleErase = () => (tool?.tool === 'erase' ? disarm() : arm({ tool: 'erase' }));
+  const toggleClear = () => (tool?.tool === 'clear' ? disarm() : arm({ tool: 'clear' }));
+
+  // ---------- Clear area: drag a box, everything of yours in it glows red, one tap removes it all ----------
+  let box = null, boxAbove = false; // box = { x0, x1, z0, z1 } on the storey you're on
+  const boxMat = new THREE.MeshBasicMaterial({ color: '#e0473a', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const boxMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), boxMat);
+  const boxEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 0.001, 1)), new THREE.LineBasicMaterial({ color: '#e0473a' }));
+  boxMesh.add(boxEdge);
+  boxMesh.visible = false;
+  boxMesh.renderOrder = 4;
+  scene.add(boxMesh);
+  const MAXGLOW = 600;
+  const glowRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e0473a', transparent: true, opacity: 0.85, depthWrite: false }), MAXGLOW);
+  glowRings.count = 0;
+  glowRings.renderOrder = 4;
+  glowRings.frustumCulled = false;
+  scene.add(glowRings);
+  const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3();
+  /** Del ops for these pieces (a wall's doors and windows, and what rides on top, go first), each once, yours only. */
+  function groupDelOps(list) {
+    const seen = new Set(), ops = [];
+    for (const p of list) for (const op of delOps(p)) {
+      if (seen.has(op.id) || !canEdit(world, pid, world.pieces.get(op.id))) continue;
+      seen.add(op.id);
+      ops.push(op);
+    }
+    return ops;
+  }
+  /** Clearing painted ground and floors: one op per layer, for these cell keys. */
+  function cellClearOps(keys) {
+    const ops = [];
+    for (const l of ['f', 'g']) {
+      const cells = keys.filter((k) => world.cells[l].get(k)).map((k) => [...k.split(',').map(Number), '']);
+      if (cells.length) ops.push({ o: 'cells', layer: l, cells });
+    }
+    return ops;
+  }
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  /** What the box takes: { pieces (shown), ops, n, tiles }. */
+  function boxPick() {
+    if (!box) return { pieces: [], ops: [], n: 0, tiles: 0 };
+    const inside = (x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
+    const pieces = [];
+    for (const p of world.pieces.values()) {
+      if (!canEdit(world, pid, p)) continue;
+      const lv = lvOf(p, world);
+      if (boxAbove ? lv < level : lv !== level) continue;
+      const at = PIECES[p.type].kind === 'opening' ? openingPose(world, p) : p;
+      if (at && inside(at.x, at.z)) pieces.push(p);
+    }
+    const ops = groupDelOps(pieces);
+    const n = ops.length;
+    const keys = [];
+    if (!level) // painted ground and floors are on the ground storey
+      for (let ix = cellOf(box.x0); ix <= cellOf(box.x1); ix++)
+        for (let iz = cellOf(box.z0); iz <= cellOf(box.z1); iz++) {
+          const k = ck(ix, iz);
+          if (inside(cellMid(ix), cellMid(iz)) && (world.cells.f.get(k) || world.cells.g.get(k)) && canPaint(world, pid, ix, iz)) keys.push(k);
+        }
+    ops.push(...cellClearOps(keys));
+    return { pieces, ops, n, tiles: keys.length };
+  }
+  /** Sets the box (from two ground points, or null) and redraws it and its red glow. */
+  function setBox(a, b) {
+    box = a && b ? { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) } : null;
+    showBox();
+  }
+  function showBox() {
+    if (!box) { boxMesh.visible = false; glowRings.count = 0; ui.clearBar(null); return; }
+    const y = levelY(level) + 0.09;
+    boxMesh.visible = true;
+    boxMesh.position.set((box.x0 + box.x1) / 2, y, (box.z0 + box.z1) / 2);
+    boxMesh.scale.set(Math.max(0.05, box.x1 - box.x0), 1, Math.max(0.05, box.z1 - box.z0));
+    const pick = boxPick();
+    let i = 0;
+    for (const p of pick.pieces) {
+      if (i >= MAXGLOW || PIECES[p.type].kind === 'opening') continue;
+      const r = radiusOf(p);
+      m4.compose(v3.set(p.x, 0.1 + view.baseY(p), p.z), q4, s3.set(r, 1, r));
+      glowRings.setMatrixAt(i++, m4);
+    }
+    glowRings.count = i;
+    glowRings.instanceMatrix.needsUpdate = true;
+    const parts = [];
+    if (pick.n || !pick.tiles) parts.push(plural(pick.n, 'piece'));
+    if (pick.tiles) parts.push(plural(pick.tiles, 'painted tile'));
+    ui.clearBar({ text: parts.join(' · '), above: boxAbove, n: pick.ops.length });
+  }
+  function clearGo() {
+    const pick = boxPick();
+    if (!pick.ops.length) return;
+    select(null);
+    clearFloorSel();
+    commit(pick.ops);
+    const parts = [];
+    if (pick.n) parts.push(plural(pick.n, 'piece'));
+    if (pick.tiles) parts.push(plural(pick.tiles, 'painted tile'));
+    setBox(null);
+    ui.flash(`${parts.join(' and ')} removed`);
+  }
+
+  // ---------- Start my plot over: everything of yours on your plot and tiers (not shared edges, not the land) ----------
+  function plotPick() {
+    const mine = myPlot();
+    const ours = (x, z) => { const zn = zoneAt(x, z); return !!zn && (zn.kind === 'plot' || zn.kind === 'tier') && zn.plot === mine; };
+    const pieces = [...world.pieces.values()].filter((p) => p.owner === pid && PIECES[p.type].kind !== 'opening' && ours(p.x, p.z));
+    const ops = groupDelOps(pieces);
+    const n = ops.length;
+    const keys = new Set();
+    for (const l of ['f', 'g']) for (const k of world.cells[l].keys()) {
+      const [ix, iz] = k.split(',').map(Number);
+      if (ours(cellMid(ix), cellMid(iz)) && canPaint(world, pid, ix, iz)) keys.add(k);
+    }
+    ops.push(...cellClearOps([...keys]));
+    return { ops, n, tiles: keys.size, name: `Plot ${mine?.slice(1)}` };
+  }
+  function startOver() {
+    if (!myPlot()) return;
+    const pick = plotPick();
+    if (!pick.ops.length) return toast(`Nothing of yours to remove on ${pick.name}.`);
+    const paint = pick.tiles ? ' and its painted ground' : '';
+    ui.confirm('Start my plot over?', `This removes ${pick.n === 1 ? 'your 1 piece' : `all ${pick.n} of your pieces`} on ${pick.name}${paint}. You can undo it right after.`, 'Remove them all', () => {
+      const now = plotPick(); // the world may have moved on while you read
+      if (!now.ops.length) return;
+      disarm();
+      select(null);
+      clearFloorSel();
+      commit(now.ops);
+      ui.flash(`${now.name} cleared`);
+    });
+  }
 
   // thumbnails: each piece drawn once by a small offscreen renderer
   const thumbs = new Map();
@@ -771,7 +921,9 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     if (!hit) return;
     if (tool) {
       take();
-      if (tool.tool === 'erase') {
+      if (tool.tool === 'clear') {
+        gesture = { kind: 'box', a: hit, sx: e.clientX, sy: e.clientY, moved: false };
+      } else if (tool.tool === 'erase') {
         gesture = { kind: 'erase', ops: [], inv: [], old: { f: new Map(), g: new Map() }, last: null, n: 0, label: '' };
         eraseAt(e, hit);
       } else if (tool.tool === 'place') { gesture = { kind: 'place' }; previewPlace(e); }
@@ -826,7 +978,10 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       g.last = hit;
     } else if (g.kind === 'wallpaint') paintWall(e);
     else if (g.kind === 'erase') eraseAt(e, hit);
-    else if (g.kind === 'move') moveDrag(e, hit);
+    else if (g.kind === 'box') {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 8) g.moved = true;
+      if (g.moved) setBox(g.a, hit);
+    } else if (g.kind === 'move') moveDrag(e, hit);
     else if (g.kind === 'rotate') rotateDrag(hit, e.altKey);
   }
 
@@ -843,6 +998,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
       if (e.pointerType !== 'mouse') { hideGhosts(); whyLater(); }
       else previewPlace(e);
     } else if (g.kind === 'erase') finishErase(g);
+    else if (g.kind === 'box') { if (!g.moved) setBox(null); } // a tap lets go of the box
     else if (g.kind === 'wall') {
       gesture = g;
       const walls = wallsOfGesture().filter((w) => canPlace(world, pid, w) && ![...world.pieces.values()].some((o) => o.type === 'wall' && sameWall(o, w)));
@@ -1208,6 +1364,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     else if (e.key === 'PageDown' || e.key === '[') { e.preventDefault(); setLevel(level - 1); }
     else if (e.key === 'r' || e.key === 'R') turn(e.shiftKey ? -1 : 1); // Q and E turn the camera (camera.js)
     else if (e.key === 'x') toggleErase();
+    else if (e.key === 'c' && !mod) toggleClear();
+    else if (e.key === 'Enter' && box) clearGo();
     else if (e.key === 'h') goHome();
     else if ((e.key === 'Delete' || e.key === 'Backspace') && (selected || floorSel)) { e.preventDefault(); removeSelected(); }
   });
@@ -1223,6 +1381,8 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
   const ui = createUI({
     undo, redo, done: leave, turn: () => turn(1),
     home: goHome, erase: toggleErase, remove: removeSelected,
+    clear: toggleClear, clearGo, clearCancel: () => setBox(null),
+    clearAbove(on) { boxAbove = on; showBox(); },
     tab: setTab,
     itemDown(it, e) {
       // a tap arms the item; dragging it up out of the tray carries it into the world
@@ -1280,6 +1440,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     for (const p of world.pieces.values()) if (p.owner === pid) top = Math.max(top, p.lv || 0);
     kitsUI.setLevel(n, top);
     if (!moved) return;
+    setBox(null);
     cancelGesture();
     hideGhosts();
     const p = selected && world.pieces.get(selected);
