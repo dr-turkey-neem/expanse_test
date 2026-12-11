@@ -11,6 +11,7 @@ import { createPanel } from './panel.js';
 import { saveProfile, cleanProfile, ownsForm } from './profile.js';
 import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
+import { createCatalog } from './places/catalog.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -24,7 +25,7 @@ look.st.time = timeFromClock();
 look.build();
 new ResizeObserver(() => look.resize()).observe(viewport);
 
-const { fountain, colliders, tent, halos } = buildBlock(scene);
+const { fountain, colliders, tent, shop, halos } = buildBlock(scene);
 look.setHalos(halos);
 if (import.meta.env.DEV) window.__game = { renderer, scene, camera, look }; // for checking draws and frame time by hand
 
@@ -55,6 +56,7 @@ you.root.rotation.y = Math.PI;
 // ---------- everyone else ----------
 let builder = null; // the building tools (src/build/), made once the camera exists
 let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
+let catalog = null; // The Catalog in the plaza and the shelves in plots (src/places/catalog.js)
 const others = new Map();
 if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
@@ -100,7 +102,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m)) return; builder?.onMessage(m); fortune?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -124,7 +126,8 @@ renderer.domElement.addEventListener('wheel', () => (zoomGoal = null), { passive
 renderer.domElement.addEventListener('touchstart', (e) => { if (e.touches.length > 1) zoomGoal = null; }, { passive: true });
 hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
-fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active });
+fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
+catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
 
 // ---------- the "You" panel: the camera comes close and steps aside so you can see yourself ----------
 let zoomBack = null; // the distance to return to when the panel closes
@@ -162,7 +165,7 @@ wallet.onChange(() => {
 
 // ---------- the coin moment: a little "+2" rises from you ----------
 const pops = [];
-const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', dev: 'a gift' };
+const WHY = { hangout: 'together', visitor: 'a visitor', reading: 'a reading', play: 'a game', dev: 'a gift' };
 wallet.onEarn((n, why) => {
   const el = document.createElement('div');
   el.className = 'coinpop';
@@ -182,11 +185,12 @@ scene.add(marker);
 let markerT = 1, down = null, lastTap = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || builder.active || fortune.active) return (down = null);
+  if (!down || builder.active || fortune.active || catalog.active) return (down = null);
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
   if (moved > 8 || !quick) return;
+  if (catalog.tap(e)) return; // a poster in The Catalog's window
   const rect = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
   const hit = new THREE.Vector3();
@@ -250,6 +254,7 @@ function frame() {
   }
   builder.update(dt, t, dist);
   fortune.update(dt, t);
+  catalog.update(dt, t);
   if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));

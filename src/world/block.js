@@ -77,7 +77,7 @@ export function buildBlock(scene) {
     lampPost(root, Math.cos(a) * 10.5, Math.sin(a) * 10.5);
   }
   for (const [x, z] of [[-13, 13], [13, 13], [-13, -13]]) { planter(root, x, z, r); colliders.push({ x, z, r: 1.1 }); }
-  storefront(root, -9.5, -10.5, Math.PI / 4);
+  const shop = storefront(root, -9.5, -10.5, Math.PI / 4);
   colliders.push({ x: -9.5, z: -10.5, r: 2.8 });
   const tent = fortuneTent(root, 10, -10, -Math.PI / 4);
   colliders.push({ x: 10, z: -10, r: 2.4 });
@@ -102,5 +102,5 @@ export function buildBlock(scene) {
 
   mergeStatic(root);
   const halos = makeHalos(root);
-  return { root, fountain: fx, colliders, tent, halos };
+  return { root, fountain: fx, colliders, tent, shop, halos };
 }

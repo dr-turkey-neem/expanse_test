@@ -12,6 +12,8 @@ import { mergeStatic } from '../world/props.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cellMid, wallHeight } from './model.js';
 import { LEVELS } from './catalog.js';
+import { BY_ID } from '../places/experiences.js';
+import { coverMaterial } from '../places/cover-mat.js';
 
 // ---------- materials ----------
 let fam = 'painted'; // the craft of the piece being drawn (set by drawPiece)
@@ -404,13 +406,59 @@ export const DRAW = {
     return g;
   },
   shelf(p) {
+    // three cubbies: the owner's picks stand in the top two, facing out like game boxes; books below
     const g = new THREE.Group();
     const c = paint(p.color, 0.6);
     for (const s of [-1, 1]) box(g, 0.05, 1.6, 0.4, c, s * 0.78, 0.8, 0);
-    for (let i = 0; i < 4; i++) {
-      box(g, 1.56, 0.04, 0.38, c, 0, 0.05 + i * 0.5, 0);
-      if (i < 3) for (let k = 0; k < 4; k++) box(g, 0.26, 0.36, 0.04, mat.catalog[(i * 4 + k) % mat.catalog.length], -0.54 + k * 0.36, 0.25 + i * 0.5, -0.1, { cast: false });
+    box(g, 1.56, 1.56, 0.02, c, 0, 0.8, -0.19);
+    for (let i = 0; i < 4; i++) box(g, 1.56, 0.04, 0.38, c, 0, 0.05 + i * 0.5, 0);
+    const picks = (p.picks || []).map((id) => BY_ID[id]).filter(Boolean);
+    picks.forEach((x, i) => {
+      const row = i < 2 ? 2 : 1, col = i % 2;
+      const alone = row === 2 ? picks.length === 1 : picks.length === 3; // one in its cubby: centered
+      const bx = alone ? 0 : col ? 0.36 : -0.36;
+      const y = 0.07 + row * 0.5;
+      const b = new THREE.Group();
+      b.position.set(bx, y, 0.04);
+      b.rotation.x = -0.1; // leaning back a touch
+      box(b, 0.32, 0.43, 0.05, craft('cardboard', '#efe2c4'), 0, 0.215, -0.03);
+      add(b, new THREE.PlaneGeometry(0.32, 0.427), coverMaterial(x), 0, 0.215, -0.004, { cast: false });
+      g.add(b);
+    });
+    if (!picks.length) for (let k = 0; k < 4; k++) box(g, 0.26, 0.36, 0.04, mat.catalog[k % mat.catalog.length], -0.54 + k * 0.36, 1.25, -0.1, { cast: false });
+    const r = rng(hash(p.id));
+    let x = -0.72;
+    while (x < 0.66) {
+      const bw = 0.05 + r() * 0.06, bh = 0.26 + r() * 0.14;
+      box(g, bw, bh, 0.26, mat.catalog[Math.floor(r() * mat.catalog.length)], x + bw / 2, 0.07 + bh / 2, 0.02, { cast: false });
+      x += bw + 0.006 + (r() < 0.12 ? 0.12 : 0);
     }
+    return g;
+  },
+  arcade(p) {
+    // a painted cabinet: a marquee, a screen showing the first pick, two bead buttons and a stick
+    const g = new THREE.Group();
+    const c = paint(p.color, 0.6);
+    const ink = craft('painted', '#2b2233');
+    box(g, 0.9, 1.0, 0.75, c, 0, 0.5, 0);
+    box(g, 0.9, 0.95, 0.42, c, 0, 1.45, -0.17);
+    const desk = box(g, 0.9, 0.08, 0.42, c, 0, 1.03, 0.16);
+    desk.rotation.x = 0.22;
+    box(g, 0.94, 0.28, 0.5, c, 0, 1.79, -0.13);
+    box(g, 0.8, 0.2, 0.02, glowing('#f2c65a', '#f6e7b8'), 0, 1.8, 0.125);
+    const screen = new THREE.Group();
+    screen.position.set(0, 1.38, 0.06);
+    screen.rotation.x = -0.18;
+    box(screen, 0.7, 0.62, 0.04, ink, 0, 0, -0.03);
+    const first = BY_ID[(p.picks || [])[0]];
+    if (first) add(screen, new THREE.PlaneGeometry(0.42, 0.56), coverMaterial(first), 0, 0, -0.008, { cast: false });
+    else box(screen, 0.6, 0.5, 0.01, glowing('#3b5b92', '#9ec5e0'), 0, 0, -0.008);
+    g.add(screen);
+    ball(g, 0.04, craft('clay', '#c8564b'), 0.12, 1.1, 0.2, 1);
+    ball(g, 0.04, craft('clay', '#f2c65a'), 0.25, 1.1, 0.18, 1);
+    cyl(g, 0.012, 0.012, 0.12, ink, -0.2, 1.13, 0.19, 8);
+    ball(g, 0.045, craft('clay', '#c8564b'), -0.2, 1.2, 0.19, 1);
+    for (const s of [-1, 1]) box(g, 0.02, 1.9, 0.75, craft('painted', '#2b2233'), s * 0.46, 0.95, 0, { cast: false });
     return g;
   },
 };

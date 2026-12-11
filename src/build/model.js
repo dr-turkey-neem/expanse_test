@@ -3,7 +3,7 @@
 //
 // world = {
 //   plots:  { p1: { owner: pid | null, name, tiers: [0, 0, 0] }, … }
-//   pieces: Map id → { id, type, owner, x, z, r, lv?, y?, color?, s?, mat?, len? (walls), wall?, t? (doors, windows) }
+//   pieces: Map id → { id, type, owner, x, z, r, lv?, y?, color?, s?, mat?, len? (walls), wall?, t? (doors, windows), picks? (catalog shelves) }
 //           lv is the storey (0 = ground, missing = ground); doors and windows take their wall's
 //   cells:  { g: Map 'ix,iz' → paint letter (ground), f: Map (floors) }
 // }
@@ -14,6 +14,7 @@
 import { BUILD } from '../config.js';
 import { PIECES, PAINTS, WALL_MATS, LEVELS } from './catalog.js';
 import { center, plots } from '../world/layout.js';
+import { cleanPicks } from '../places/experiences.js';
 
 export function emptyWorld() {
   const w = { plots: {}, pieces: new Map(), cells: { g: new Map(), f: new Map() } };
@@ -119,6 +120,7 @@ export function cleanPiece(p) {
   if (p.y) out.y = num(p.y, 0, 3);
   if (p.lv && def.kind !== 'opening') out.lv = Math.trunc(num(p.lv, 0, LEVELS.max - 1));
   if (p.s && p.s !== 1) out.s = num(p.s, 0.4, 2.5, 1);
+  if (def.picks) out.picks = cleanPicks(p.picks); // a catalog shelf: which experiences it shows
   if (def.kind === 'wall') {
     out.len = num(p.len, BUILD.grid, 60, 1);
     out.mat = WALL_MATS[p.mat] ? p.mat : def.mat;

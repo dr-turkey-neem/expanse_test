@@ -69,7 +69,7 @@ A body is a choice, never a requirement: a wisp is a full citizen. Once unlocked
 | Construction | walls, doors, windows, columns, fences, fountains | draw walls along grid lines; doors and windows snap into walls and cut an opening |
 | Materials | plaster, brick, wood, stone (walls); planks, tiles, stone (floors) | swap the material on any wall or floor |
 | Furniture | ~20 pieces: seating, tables, beds, lamps, plants, rugs, shelves | place, rotate, stack, recolor |
-| Personal catalog | a shelf, poster wall or arcade cabinet | you choose which experiences it shows; visitors open them from there |
+| Personal catalog | a catalog shelf (up to four picks) and an arcade cabinet (its screen shows your first pick) | tap it in Build, then *Pick experiences*; or walk up to it and *Change picks*. Visitors walking up see "Ana's picks" and play them from there. The list itself is `src/places/experiences.js` |
 | Kits (styles) | Cottage, Castle, Glass & steel, Timber | a row of chips at the top of the Build tab picks which kit the tray shows; pieces from different kits mix freely. Each kit is made of crafts (stone is clay and cardboard, glass is acetate in painted-wire frames, screens are paper in dark timber) |
 | Storeys | up to 12: Ground, Floor 2 … Floor 12 | ▲ / ▼ on the left while building. You build on the storey you're on; the ones above hide, the ones below show. Upstairs rooms get a floor by themselves; a roof goes only on the top of a stack, chosen by its walls |
 
@@ -98,7 +98,7 @@ The plaza and the shared edges aren't only for games. They hold **places with on
 | **Fortune teller** (first to build) | draw three tarot cards and get a short reading; others can watch | plaza |
 | **Newsstand** | read the block's own paper: who moved in, who built what, who opened new land. Real headlines can come later | plaza |
 | **Little library / reading corner** | sit, read a short piece, leave a note or a recommendation for the next reader | a piece neighbors can place on their shared edge |
-| **The shop** | posters of other experiences (a mock storefront); walk up to one to see what it is | plaza |
+| **The Catalog** (the shop) | the curated catalog: its posters lean on a rack out front and hang in the window; tap one for its card (cover, title, maker, blurb, Play); walk up for *Browse the catalog*. Play opens a link in a new tab, walks you to a place in the block, or plays a small game right there | plaza |
 | **A game** | one minigame for 2–4 people that needs no instructions: kick a ball, fish, or tag | plaza |
 
 The plaza stays designed, not built by players, but shared edges can host these places too: the reading corner is the first piece of that kind.
@@ -176,7 +176,7 @@ If time runs short, cut in this order: sounds, the reading corner, the newsstand
 - More than one block, and blocks joining into a city (later: when two players' expansions meet, the border becomes a new shared edge)
 - Votes, entry fees, trading
 - Raising and lowering terrain; multi-storey houses
-- Real catalog content behind the posters and shelves
+- More than a handful of experiences in the catalog (it stays small and curated on purpose); Elemental Canvas's link is still to come
 - Real-world headlines on the newsstand
 - Ghosts, lizard people and other kinds beyond the first three
 
