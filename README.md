@@ -31,22 +31,27 @@ npm run deploy
 
 ## Starting a block over
 
-`npm run reset` wipes a block on the live server: plots, pieces, painted ground, coins, game scores, the fortune teller's seat. Neighbors start fresh. Anyone with the block open gets the fresh block on the spot, no reload.
+Open **`/host`** (https://expanse-test.expanse-test.workers.dev/host) and paste the key from `.env.local` once. It's kept in that browser only and never shown again in full. Then pick a block and tap **Reset to empty** or **Reset with the showcase**; it asks "Are you sure? Everyone in test-block starts over" first. A reset wipes plots, pieces, painted ground, coins, game scores and the fortune teller's seat; neighbors start fresh. Anyone with the block open gets the fresh block on the spot, no reload.
 
-```bash
-npm run reset                          # test-block, the block everyone joins
-npm run reset -- demo                  # the block at ?block=demo
-npm run reset -- demo --showcase       # …and lay out the showcase plot
-npm run reset -- demo --local          # on your dev server (npm run dev -- --port 5201), not the live one
-```
+In a browser that holds the key, the game's **You ✎** panel also has a small **Host** section at the bottom with the same two buttons, for the block you're in. Nobody else sees it, and the server checks the key on every reset anyway. **Forget** on `/host` takes the key out of that browser.
 
-`--showcase` puts one finished example on plot 2, looked after by Wren the neighbor: a castle with a round tower, a six-storey glass tower with a roof terrace, a timber house with a pond and stone lanterns, a catalog shelf. The other three plots stay free. Plot 2 is free to claim too, and whoever claims it gets all of it. What goes where is in `server/showcase.js`.
+The showcase puts one finished example on plot 2, looked after by Wren the neighbor: a castle with a round tower, a six-storey glass tower with a roof terrace, a timber house with a pond and stone lanterns, a catalog shelf. The other three plots stay free. Plot 2 is free to claim too, and whoever claims it gets all of it. What goes where is in `server/showcase.js`.
 
-It needs a reset key, set once:
+One reset per block every 10 seconds. After a wrong key, that address waits 10 seconds before trying again.
+
+The reset key, set once:
 
 1. Make up a long random key and put it in `.env.local` (git-ignored, never committed) as a line `RESET_KEY=…`. For example, `openssl rand -hex 24` prints one.
 2. Give the live Worker the same value: run `npx wrangler secret put RESET_KEY` and paste the key when it asks.
 
-Without the secret the live server refuses every reset. The dev server reads `RESET_KEY` from `.env.local` by itself. The script talks to `https://expanse-test.expanse-test.workers.dev`, or to `EXPANSE_URL` if you set it (`EXPANSE_DEV_URL` for `--local`).
+Without the secret the live server refuses every reset. The dev server reads `RESET_KEY` from `.env.local` by itself, so `/host` on your dev server works with the same key.
+
+For scripting, the same reset is a command (it reads the key from `.env.local`):
+
+```bash
+npm run reset -- demo --showcase       # the block at ?block=demo, with the showcase; leave out the block for test-block
+```
+
+Add `--local` to reset on your dev server instead of the live one. The script talks to `https://expanse-test.expanse-test.workers.dev`, or to `EXPANSE_URL` if you set it (`EXPANSE_DEV_URL` for `--local`).
 
 Every number worth tuning is in `src/config.js`.

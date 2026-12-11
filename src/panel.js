@@ -2,9 +2,10 @@
 // Every choice shows at once on you in the world; the panel only picks.
 import { KINDS, COLORS } from './people/kinds.js';
 import { WISP_LOOKS } from './people/wisp.js';
-import { BODIES, COINS, WISP } from './config.js';
+import { BODIES, COINS, WISP, BLOCK } from './config.js';
 import { wallet } from './wallet.js';
 import { ownsForm } from './profile.js';
+import { hostKey, resetBlock } from './host.js';
 
 const $ = (s) => document.querySelector(s);
 const INK = '#1d1d1f';
@@ -110,6 +111,38 @@ export function createPanel({ me, onChange, onOpen, onClose }) {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
   wallet.onChange(render);
 
+  // Host: only in a browser that holds the reset key (pasted on /host). The server checks the key each time.
+  const room = new URLSearchParams(location.search).get('block') || BLOCK.room;
+  const host = $('#p-host');
+  let hostAsk = null, hostBusy = false;
+  $('#p-host-block').textContent = room;
+  for (const b of host.querySelectorAll('.host-go'))
+    b.onclick = () => {
+      hostAsk = { showcase: b.dataset.showcase === '1' };
+      $('#p-host-q').textContent = `Are you sure? Everyone in ${room} starts over${hostAsk.showcase ? ', with the showcase' : ''}.`;
+      $('#p-host-sure').hidden = false;
+      hostSay('');
+    };
+  $('#p-host-no').onclick = () => { hostAsk = null; $('#p-host-sure').hidden = true; };
+  $('#p-host-yes').onclick = async () => {
+    if (!hostAsk || hostBusy) return;
+    const { showcase } = hostAsk;
+    hostAsk = null;
+    $('#p-host-sure').hidden = true;
+    hostBusy = true;
+    hostSay(`Resetting ${room}…`, true);
+    const r = await resetBlock(room, { showcase });
+    hostBusy = false;
+    hostSay(r.msg, r.ok);
+    if (r.ok) toast(r.msg);
+  };
+  function hostSay(msg, ok) {
+    const p = $('#p-host-said');
+    p.textContent = msg;
+    p.className = `p-note ${msg ? (ok ? 'ok' : 'bad') : ''}`;
+    for (const b of host.querySelectorAll('.host-go')) b.disabled = hostBusy;
+  }
+
   async function pickForm(k, btn) {
     if (k === me.kind || performance.now() < busyUntil) return;
     if (ownsForm(k)) {
@@ -156,6 +189,7 @@ export function createPanel({ me, onChange, onOpen, onClose }) {
       b.querySelector('.art').innerHTML = ART[b.dataset.group][b.dataset.key](me.color);
       b.setAttribute('aria-pressed', me.look[b.dataset.group] === b.dataset.key);
     }
+    host.hidden = !hostKey(); // checked on each open, so a key pasted on /host shows up without a reload
     $('#p-wisp-note').hidden = me.kind === 'wisp';
     $('#p-wisp-note').textContent = `You're a ${KINDS[me.kind].label.toLowerCase()} right now. These show when you're a wisp.`;
     const anyBody = Object.keys(BODIES).some(ownsForm);
