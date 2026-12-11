@@ -14,6 +14,7 @@ import { createFortune } from './places/fortune.js';
 import { createMarketTag } from './build/market-tag.js';
 import { createCatalog } from './places/catalog.js';
 import { createNews } from './places/news.js';
+import { createShops } from './places/shops.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
 import { sound } from './audio/index.js';
@@ -71,6 +72,7 @@ let catalog = null; // The Catalog in the plaza and the shelves in plots (src/pl
 let invite = null; // the Invite button, arriving from an invite, who's here (src/invite.js)
 let news = null; // the newsstand in the plaza (src/places/news.js)
 let coins = null; // found coins the block drops now and then (src/places/coins.js)
+let shops = null; // the market hall south of the block: rent a stall, sell felt pictures (src/places/shops.js)
 let ball = null, tag = null; // the plaza's live games: Felt ball and Wisp tag (src/places/ball.js, tag.js)
 let temple = null; // the temple up the path north of the block (src/places/temple.js)
 const others = new Map();
@@ -124,7 +126,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); ball?.onMessage(m); tag?.onMessage(m); temple?.onMessage(m); coins?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); news?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); ball?.onMessage(m); tag?.onMessage(m); temple?.onMessage(m); coins?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); news?.onMessage(m); shops?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -152,6 +154,7 @@ const marketTag = createMarketTag({ camera, viewport, you, builder, me: () => me
 fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
 catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
 news = createNews({ scene, net, you, blocked: () => builder.active || fortune.active || catalog.active });
+shops = createShops({ scene, net, you, colliders, builder, blocked: () => builder.active || fortune.active || catalog.active || news.active });
 const bubbles = createBubbles({ labels, camera, viewport });
 ball = createBall({ scene, net, you, others, colliders, bubbles });
 tag = createTag({ scene, net, you, others, colliders, bubbles, blocked: () => builder.active || fortune.active || catalog.active || news.active });
@@ -217,6 +220,7 @@ wallet.onEarn((n, why) => {
   pops.push({ el, t: performance.now() });
 });
 hud.onEmote((k) => { emote(you, k); net.emote(k); sound.play('emote', k); });
+WHY.sale = 'a sale'; // a picture sold at the market hall (src/places/shops.js)
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
 const ray = new THREE.Raycaster();
@@ -228,7 +232,7 @@ scene.add(marker);
 let markerT = 1, down = null, lastTap = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || builder.active || fortune.active || catalog.active || news.active) return (down = null);
+  if (!down || builder.active || fortune.active || catalog.active || news.active || shops.active) return (down = null);
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
@@ -307,6 +311,7 @@ function frame() {
   coins.update(dt, t);
   toys.update(dt, t);
   bubbles.update();
+  shops.update(dt, t);
   if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));

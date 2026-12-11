@@ -1396,5 +1396,7 @@ export function createBuilder({ scene, camera, controls, renderer, viewport, net
     solid,
     /** A catalog shelf's picks, changed by its owner from outside Build too (src/places/catalog.js). */
     setPicks(id, picks) { const p = world.pieces.get(id); if (p && p.owner === pid) commit([{ o: 'put', p: { ...p, picks } }]); },
+    /** Puts a new piece of yours from outside Build (a framed picture from the market hall, src/places/shops.js), if it may go there. */
+    place(p) { if (!pid || !canPlace(world, pid, p)) return false; commit([{ o: 'put', p }], { bounce: true }); return true; },
   };
 }

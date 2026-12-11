@@ -13,6 +13,7 @@ import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
 import { layShowcase } from './showcase.js';
 import { News } from './news.js';
+import { Shops } from './shops.js';
 import { Ball } from './ball.js';
 import { Tag } from './tag.js';
 import { Temple } from './temple.js';
@@ -66,6 +67,7 @@ export class Block extends Server {
     players.push(...this.neighbors.list());
     conn.send(JSON.stringify({ t: 'welcome', you: conn.id, players }));
     this.neighbors.catchUp(conn);
+    this.shops().catchUp(conn); // the market hall's stalls (server/shops.js)
     this.games().ball.catchUp(conn); // the plaza's live games (server/ball.js, server/tag.js)
     this.games().tag.catchUp(conn);
     this.templeGrounds().catchUp(conn); // the temple up the path (server/temple.js)
@@ -102,6 +104,7 @@ export class Block extends Server {
     if (m.t === 'buy') return this.buy(conn, pid, m.item, m.req);
     if (m.t === 'gift') return this.pay(pid, COINS.devGift, 'dev'); // the dev "+coins" button
     if (m.t === 'ops' && Array.isArray(m.ops)) return this.ops(conn, pid, m.ops.slice(0, 500));
+    if (m.t === 'shop') return this.shops().message(conn, pid, m); // player shops at the market hall (server/shops.js)
     if (m.t === 'fortune') return (this.fortune ??= new Fortune(this)).message(conn, pid, m); // the fortune teller (server/fortune.js)
     if (m.t === 'ball') return this.games().ball.message(conn, m); // Felt ball (server/ball.js)
     if (m.t === 'tag') return this.games().tag.message(conn, m); // Wisp tag (server/tag.js)
@@ -179,6 +182,7 @@ export class Block extends Server {
    *  Kinds pick the felt icon (KINDS there); a `key` makes it news only once. */
   news(text, kind = 'note', key = '') { return this.newsDesk().add(text, kind, key).catch(() => {}); }
   newsDesk() { return (this.paper ??= new News(this)); }
+  shops() { return (this.shopHall ??= new Shops(this)); } // the market hall south of the block (server/shops.js)
 
   // ---------- coins ----------
 
@@ -314,6 +318,7 @@ export class Block extends Server {
       if (op?.o === 'put') {
         const p = cleanPiece(op.p);
         if (!p) continue;
+        if (!this.shops().mayHang(pid, p, w.pieces.get(p.id))) { fix.push(w.pieces.get(p.id) ? { o: 'put', p: w.pieces.get(p.id) } : { o: 'del', id: p.id }); continue; } // a framed picture you bought
         const old = w.pieces.get(p.id);
         if (old && old.type !== p.type) { fix.push({ o: 'put', p: old }); continue; }
         p.owner = old?.owner || pid;
@@ -394,6 +399,7 @@ export class Block extends Server {
     this.acc = new Map();
     this.fortune = null;
     this.play = null;
+    this.shopHall = null; // the market hall starts empty
     for (const g of [this.ball, this.tag]) clearTimeout(g?.timer); // the plaza games and the paper start fresh too
     clearTimeout(this.paper?.roomTimer);
     clearTimeout(this.temple?.timer);
@@ -418,6 +424,7 @@ export class Block extends Server {
       if (!pid) continue;
       c.send(JSON.stringify({ t: 'world', you: pid, world }));
       this.sendCoins(pid, {}, c);
+      this.shops().catchUp(c);
       this.games().ball.catchUp(c);
       this.games().tag.catchUp(c);
       this.templeGrounds().catchUp(c);
