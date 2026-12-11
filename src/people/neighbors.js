@@ -1,6 +1,7 @@
 // Agent neighbors on the page: the block's server runs them (server/neighbors.js) and sends them like
 // any other player, marked `neighbor: true`. Here they get a small "neighbor" badge on their name tag,
 // so nobody's fooled, and a speech bubble for the short lines they say ({ t: 'say', id, text }).
+import { sound } from '../audio/index.js';
 
 const css = document.createElement('style');
 css.textContent = `
@@ -39,6 +40,7 @@ export function neighborSays(m, others) {
     a.label.append(el);
   }
   el.textContent = String(m.text || '').slice(0, 140);
+  sound.play('say', sound.near(a.root.position, 5, 16)); // a tiny "bip-bup", only when they're near you
   el.classList.remove('on');
   void el.offsetWidth; // restart the pop
   el.classList.add('on');

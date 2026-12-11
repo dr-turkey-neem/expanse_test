@@ -7,6 +7,7 @@ import { DECK } from './cards.js';
 import { drawCard, drawBack, drawCloth, CARD_W, CARD_H } from './card-art.js';
 import { compose } from './reading.js';
 import { MOVE } from '../config.js';
+import { sound } from '../audio/index.js';
 
 export const PLACE = {
   table: 3.2, // the table's distance in front of the tent's middle
@@ -266,12 +267,14 @@ export function createFortune({ scene, camera, controls, renderer, net, you, oth
     if (c.up || c.flipT !== null) return;
     c.flipT = 0;
     if (seat) seat.flipped[c.n] = 1;
+    sound.play('flip', sound.near(c.g.getWorldPosition(new THREE.Vector3()), 6, 20));
   }
 
   function showReading() {
     ui.names.innerHTML = cards.map((c) => `<div><small>${POS[c.n]}</small><b>${esc(DECK[c.i].name)}</b>${c.rev ? '<i>upside down</i>' : ''}</div>`).join('');
     ui.text.textContent = reading;
     ui.paid.innerHTML = paid ? `<i class="coin"></i>+${paid} coins` : '';
+    if (ui.sheet.hidden) sound.play('reading'); // once, not again when the coins arrive
     ui.sheet.hidden = false;
     ui.top.hidden = true;
   }
