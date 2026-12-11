@@ -101,7 +101,8 @@ export class Block extends Server {
       this.sendCoins(pid, {}, conn);
       if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
     }
-    this.broadcast(JSON.stringify({ t: 'join', p: { id: conn.id, ...state } }), [conn.id]);
+    const via = first ? clean(m.via, 24) : ''; // whose invite link brought them: that player gets a "Ben is here!" note
+    this.broadcast(JSON.stringify({ t: 'join', p: { id: conn.id, ...state }, ...(via && { via }) }), [conn.id]);
     if (first) conn.send(JSON.stringify({ t: 'world', you: state.pid, world: packWorld(this.world) }));
     // your plot's sign follows your name
     for (const [id, pl] of Object.entries(this.world.plots)) {

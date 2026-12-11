@@ -38,7 +38,7 @@ export function connect(me, handlers) {
   const hello = () => {
     if (socket.readyState !== 1) return;
     const { name, kind, color, look } = me.profile();
-    socket.send(JSON.stringify({ t: 'hello', key: playerKey(), name, kind, color, look, x: me.pos().x, z: me.pos().z, h: me.heading() }));
+    socket.send(JSON.stringify({ t: 'hello', key: playerKey(), name, kind, color, look, x: me.pos().x, z: me.pos().z, h: me.heading(), via: me.via?.() || undefined }));
   };
   socket.addEventListener('open', () => { hello(); handlers.status?.('online'); });
   socket.addEventListener('close', () => handlers.status?.('reconnecting'));
@@ -46,7 +46,7 @@ export function connect(me, handlers) {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'welcome') handlers.welcome?.(m);
-    else if (m.t === 'join') handlers.join?.(m.p);
+    else if (m.t === 'join') handlers.join?.(m.p, m);
     else if (m.t === 'leave') handlers.leave?.(m.id);
     else if (m.t === 'pose') handlers.pose?.(m);
     else if (m.t === 'emote') handlers.emote?.(m);

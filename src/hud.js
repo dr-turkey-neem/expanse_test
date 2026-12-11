@@ -5,14 +5,24 @@ import { loadProfile, saveProfile, cleanProfile } from './profile.js';
 
 const $ = (s) => document.querySelector(s);
 
-/** Asks only for a name and a color; you arrive as a wisp. Resolves at once if you've been here before. */
-export function askWhoYouAre() {
+/**
+ * Asks only for a name and a color; you arrive as a wisp. Resolves at once if you've been here before.
+ * `invitedBy` (from an invite link) greets you by your friend's name. A `testAs` player invited this way
+ * sees the screen too, with that name filled in, and nothing is saved.
+ */
+export function askWhoYouAre({ invitedBy = '', testAs = '' } = {}) {
   const saved = loadProfile();
-  if (saved) return Promise.resolve(saved);
+  if (saved && !(invitedBy && testAs)) return Promise.resolve(saved);
   const pick = { name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)] };
   const box = $('#who');
   box.hidden = false;
+  if (invitedBy) {
+    box.querySelector('h1').textContent = `${invitedBy} invited you to the block.`;
+    box.querySelector('p').textContent = `You’ll arrive right beside ${invitedBy}, as a wisp: a small floating glow. Pick a name and a glow, and you’re in.`;
+    box.querySelector('button[type=submit]').textContent = `Join ${invitedBy}`;
+  }
   const name = $('#who-name');
+  if (invitedBy && testAs) name.value = testAs;
   const colors = $('#who-colors');
   colors.innerHTML = '';
   for (const c of COLORS) {
@@ -30,7 +40,7 @@ export function askWhoYouAre() {
     $('#who-form').onsubmit = (e) => {
       e.preventDefault();
       const me = cleanProfile({ name: name.value, color: pick.color, kind: 'wisp' });
-      saveProfile(me);
+      if (!(invitedBy && testAs)) saveProfile(me); // an invited test player never overwrites your real profile
       box.hidden = true;
       resolve(me);
     };

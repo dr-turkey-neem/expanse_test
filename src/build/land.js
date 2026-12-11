@@ -59,6 +59,9 @@ const CSS = `
 
 const GOLD = new THREE.Color('#f0c35a'), TEAL = new THREE.Color('#73c2ae'), THREAD = new THREE.Color('#fff7e2'), DASH = new THREE.Color('#f2a93a');
 
+/** Lets someone else choose the newcomer's hint: `pick(freeFlags)` → { flag, title, small } or null (src/invite.js points it at the plot beside your friend's). */
+export const landHint = { pick: null };
+
 export function createLand({ scene, camera, renderer, world, you, pid: getPid, buy }) {
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -457,10 +460,10 @@ export function createLand({ scene, camera, renderer, world, you, pid: getPid, b
 
   // ---------- the newcomer's hint ----------
   let hintEl = null, hintDone = false, readyAt = 0;
-  function showHint(target) {
+  function showHint(target, say) {
     hintEl = document.createElement('div');
     hintEl.className = 'ld-hint';
-    hintEl.innerHTML = `<div class="arrow"><i>➜</i></div><span>Plot ${target.p.n} is free<small>Walk in to claim it, it’s yours to build on</small></span><button class="go">Take me there</button><button class="x" aria-label="Close">×</button>`;
+    hintEl.innerHTML = `<div class="arrow"><i>➜</i></div><span>${say?.title || `Plot ${target.p.n} is free`}<small>${say?.small || 'Walk in to claim it, it’s yours to build on'}</small></span><button class="go">Take me there</button><button class="x" aria-label="Close">×</button>`;
     hintEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     hintEl.querySelector('.x').onclick = () => hideHint();
     hintEl.querySelector('.go').onclick = () => {
@@ -538,8 +541,9 @@ export function createLand({ scene, camera, renderer, world, you, pid: getPid, b
       const inFree = free.some((f) => Math.abs(you.root.position.x - f.g.position.x) < CELL / 2 && Math.abs(you.root.position.z - f.g.position.z) < CELL / 2);
       if (mine || !free.length) hideHint();
       else if (!hintEl && !inFree) {
-        const near = free.sort((a, b) => a.g.position.distanceTo(you.root.position) - b.g.position.distanceTo(you.root.position))[0];
-        showHint(near);
+        const say = landHint.pick?.(free);
+        const near = say?.flag || free.sort((a, b) => a.g.position.distanceTo(you.root.position) - b.g.position.distanceTo(you.root.position))[0];
+        showHint(near, say);
       }
       if (hintEl && (inFree || now - readyAt > 45)) hideHint();
     }

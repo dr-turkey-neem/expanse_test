@@ -12,6 +12,7 @@ import { saveProfile, cleanProfile, ownsForm } from './profile.js';
 import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
+import { createInvite, INVITED_BY } from './invite.js';
 
 const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -44,8 +45,8 @@ const previewClock = new THREE.Clock();
 })();
 
 // ---------- you ----------
-const me = await askWhoYouAre(); // { name, color, kind, look }: everyone arrives as a wisp
 const testAs = new URLSearchParams(location.search).get('as'); // ?as=name: this tab is another player, for testing
+const me = await askWhoYouAre({ invitedBy: INVITED_BY, testAs }); // { name, color, kind, look }: everyone arrives as a wisp
 if (testAs) me.name = testAs.slice(0, 24);
 previewing = false;
 const start = new THREE.Vector3((Math.random() - 0.5) * 6, 0, 8 + Math.random() * 3); // the south side of the plaza
@@ -57,6 +58,7 @@ you.root.rotation.y = Math.PI;
 let builder = null; // the building tools (src/build/), made once the camera exists
 let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
 let catalog = null; // The Catalog in the plaza and the shelves in plots (src/places/catalog.js)
+let invite = null; // the Invite button, arriving from an invite, who's here (src/invite.js)
 const others = new Map();
 if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
@@ -65,6 +67,7 @@ function addOther(p) {
   const a = makePerson(scene, p, p.x, p.z);
   a.heading = p.h || 0;
   a.root.rotation.y = a.heading;
+  a.pid = p.pid;
   a.label = document.createElement('div');
   a.label.className = 'label';
   a.label.textContent = p.name;
@@ -82,10 +85,10 @@ function updateOther(p) {
   }
 }
 const net = connect(
-  { profile: () => me, pos: () => you.root.position, heading: () => you.heading },
+  { profile: () => me, pos: () => you.root.position, heading: () => you.heading, via: () => invite?.via() },
   {
-    welcome(m) { for (const p of m.players) addOther(p); hud.setCount(others.size + 1); },
-    join: addOther,
+    welcome(m) { for (const p of m.players) addOther(p); hud.setCount(others.size + 1); invite?.onWelcome(m); },
+    join(p, m) { addOther(p); invite?.onJoin(p, m); },
     leave(id) {
       const a = others.get(id);
       if (!a) return;
@@ -93,16 +96,18 @@ const net = connect(
       a.label.remove();
       others.delete(id);
       hud.setCount(others.size + 1);
+      invite?.refresh();
     },
     pose(m) {
       const a = others.get(m.id);
       if (!a) return;
       a.target = new THREE.Vector3(m.x, 0, m.z);
+      if (a.root.position.distanceTo(a.target) > 30) a.root.position.copy(a.target); // they arrived beside someone: appear there, don't glide across the block
       a.maxSpeed = Math.max(MOVE.walk, (m.s || 0) * 1.15);
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -128,6 +133,18 @@ hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
 fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
 catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
+invite = createInvite({
+  net, me, you, others, builder,
+  place(x, z, heading) { // arrive somewhere at once; the camera comes along
+    const d = new THREE.Vector3(x, 0, z).sub(you.root.position).setY(0);
+    you.root.position.add(d);
+    you.target = null;
+    you.vel.set(0, 0, 0);
+    you.heading = you.root.rotation.y = heading;
+    controls.target.add(d);
+    camera.position.add(d);
+  },
+});
 
 // ---------- the "You" panel: the camera comes close and steps aside so you can see yourself ----------
 let zoomBack = null; // the distance to return to when the panel closes
