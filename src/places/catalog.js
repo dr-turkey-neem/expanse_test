@@ -384,6 +384,7 @@ export function createCatalog({ scene, camera, renderer, net, you, me, builder, 
   }
   function ownerName(pid) {
     for (const pl of Object.values(builder.world.plots)) if (pl.owner === pid && pl.name) return pl.name;
+    if (/^nb-[a-z]+$/.test(pid)) return pid[3].toUpperCase() + pid.slice(4); // an agent neighbor's shelf (server/neighbor-folk.js)
     return null;
   }
   function shelfView(p) {
