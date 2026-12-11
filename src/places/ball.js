@@ -4,6 +4,7 @@
 // server's older news until the server has heard, and eases any difference away instead of jumping.
 import * as THREE from 'three';
 import { BALL, THINGS, rollBall, pushBall } from './ball-rules.js';
+import { PLAZA } from '../world/plaza.js';
 import { rng, canvas, fibers, sew, shade } from './felt.js';
 import { tex } from '../world/textures.js';
 import { craft } from '../world/craft.js';
@@ -137,7 +138,7 @@ export function createBall({ scene, net, you, others, colliders, bubbles }) {
   boardTex.colorSpace = THREE.SRGBColorSpace;
   boardTex.anisotropy = 4;
   const board = new THREE.Group();
-  board.position.set(-6, 0, 0);
+  board.position.set(PLAZA.board.x, 0, PLAZA.board.z);
   board.rotation.y = 0.28; // toward the camera's usual side
   const wood = craft('wood', '#cf9558');
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 2.4, 12), wood);

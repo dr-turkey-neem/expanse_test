@@ -3,10 +3,12 @@
 // Plain 2D: the ball rolls on the plaza floor (x, z), slows down, bounces off the plaza's things and
 // curbs, and is pushed by round pushers (wisps, neighbors). No three.js here, so the server can use it.
 
+import { PLAZA, plazaSdf, plazaNormal } from '../world/plaza.js';
+
 export const BALL = {
   r: 0.75, // m: a big soft ball, about up to a wisp's middle
   hz: 20, // server updates a second while it rolls
-  wall: 15.5, // the plaza's curbs, from the middle (cells are 32 m; curbs sit at 15.8)
+  // the plaza's curbs are its paving's edge (src/world/plaza.js: a soft cross, about 20 m out on the paths)
   drag: 0.55, // 1/s: felt on felt
   roll: 0.45, // m/s² of rolling friction on top: it comes to rest instead of creeping forever
   bounce: 0.62, // how much speed survives a hit
@@ -14,27 +16,28 @@ export const BALL = {
   rest: 0.06, // m/s: slower than this is resting
   pusher: 0.5, // m: a wisp's push radius
   kick: { k: 1.3, base: 1.6, soft: 0.45 }, // speed after a bump: k × your speed into it + base; a ball rolling into someone still bounces `soft`
-  goalZ: 13, // the hoops stand at z = ±13, x = 0: across the north and south paths into the plaza, facing the camera
+  goalZ: PLAZA.goalZ, // the hoops stand at z = ±17.6, x = 0: across the north and south bays where the paths come in, facing the camera
   goalHalf: 1.95, // m: half the gap between a hoop's posts (a ball fits through with room to spare)
-  drop: [6.3, 0], // where a fresh ball drops in: beside the fountain, as far from one hoop as the other
+  drop: [7.6, 0], // where a fresh ball drops in: beside the fountain, as far from one hoop as the other
   reach: 3.2, // m of slack the server allows between your pose and the ball when you say you bumped it (latency)
 };
 
 // The plaza's solid things as circles (src/world/block.js, src/places/fortune.js and catalog.js place them),
 // plus the hoops' posts, the scoreboard and the tag bell (src/places/ball.js, src/places/tag.js).
 export const THINGS = (() => {
+  const P = PLAZA, along = (o, d) => [o.x + Math.sin(o.rot) * d, o.z + Math.cos(o.rot) * d]; // d m out of a place's front
   const t = [{ x: 0, z: 0, r: 4.15 }]; // the fountain's rim
-  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; t.push({ x: Math.cos(a) * 7.5, z: Math.sin(a) * 7.5, r: 0.85 }); } // benches
-  for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * Math.PI) / 4; t.push({ x: Math.cos(a) * 10.5, z: Math.sin(a) * 10.5, r: 0.2 }); } // lamps
-  for (const [x, z] of [[-13, 13], [13, 13], [-13, -13]]) t.push({ x, z, r: 0.95 }); // planters
-  t.push({ x: -9.5, z: -10.5, r: 2.7 }); // The Catalog
-  for (const k of [-1.4, 0, 1.4]) t.push({ x: -7.1 + k * 0.707, z: -8.1 - k * 0.707, r: 0.7 }); // its poster rack
-  t.push({ x: 10, z: -10, r: 2.35 }); // the fortune teller's tent
-  t.push({ x: 7.74, z: -7.74, r: 0.85 }, { x: 6.85, z: -6.85, r: 0.45 }); // her table and the reader's cushion
-  t.push({ x: 11.5, z: 10, r: 1.55 }); // the kiosk
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; t.push({ x: Math.cos(a) * P.benchR, z: Math.sin(a) * P.benchR, r: 0.85 }); } // benches
+  for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * Math.PI) / 4; t.push({ x: Math.cos(a) * P.lampR, z: Math.sin(a) * P.lampR, r: 0.2 }); } // lamps
+  for (const is of P.islands) t.push({ x: is.x, z: is.z, r: is.r + 0.05 }); // grass islands
+  t.push({ x: P.shop.x, z: P.shop.z, r: 2.7 }); // The Catalog
+  for (const k of [-1.4, 0, 1.4]) { const [x, z] = along(P.shop, 3.4); t.push({ x: x + k * Math.cos(P.shop.rot), z: z - k * Math.sin(P.shop.rot), r: 0.7 }); } // its poster rack
+  t.push({ x: P.tent.x, z: P.tent.z, r: 2.35 }); // the fortune teller's tent
+  { const [x, z] = along(P.tent, 3.2), [cx, cz] = along(P.tent, 4.45); t.push({ x, z, r: 0.85 }, { x: cx, z: cz, r: 0.45 }); } // her table and the reader's cushion
+  t.push({ x: P.kiosk.x, z: P.kiosk.z, r: 1.55 }); // the kiosk
   for (const s of [-1, 1]) for (const xx of [-1, 1]) t.push({ x: xx * (BALL.goalHalf + 0.17), z: s * BALL.goalZ, r: 0.17 }); // hoop posts
-  t.push({ x: -6, z: 0, r: 0.45 }); // the scoreboard
-  t.push({ x: -3.4, z: 7.2, r: 0.35 }); // the tag bell
+  t.push({ x: P.board.x, z: P.board.z, r: 0.45 }); // the scoreboard
+  t.push({ x: P.bell.x, z: P.bell.z, r: 0.35 }); // the tag bell
   return t;
 })();
 
@@ -67,9 +70,18 @@ export function stepBall(b, dt) {
       hit = Math.max(hit, -vn);
     }
   }
-  const W = BALL.wall - BALL.r;
-  if (b.x > W || b.x < -W) { hit = Math.max(hit, Math.abs(b.vx)); b.x = Math.sign(b.x) * W; b.vx = -b.vx * BALL.bounce; }
-  if (b.z > W || b.z < -W) { hit = Math.max(hit, Math.abs(b.vz)); b.z = Math.sign(b.z) * W; b.vz = -b.vz * BALL.bounce; }
+  const out = plazaSdf(b.x, b.z) + BALL.r; // the curb: bounce back in along the edge's normal
+  if (out > 0) {
+    const [nx, nz] = plazaNormal(b.x, b.z);
+    b.x -= nx * out;
+    b.z -= nz * out;
+    const vn = b.vx * nx + b.vz * nz;
+    if (vn > 0) {
+      b.vx -= (1 + BALL.bounce) * vn * nx;
+      b.vz -= (1 + BALL.bounce) * vn * nz;
+      hit = Math.max(hit, vn);
+    }
+  }
   return { hit, goal };
 }
 
@@ -119,5 +131,5 @@ export function through(z0, z1, x) {
   return 0;
 }
 
-/** In the plaza (for waking the ball and for tag's edge). */
-export const inPlaza = (x, z, pad = 0) => Math.abs(x) < 16 + pad && Math.abs(z) < 16 + pad;
+/** In the plaza, on its paving (for waking the ball and for tag's edge); `pad` m beyond the edge (negative: that far inside). */
+export const inPlaza = (x, z, pad = 0) => plazaSdf(x, z) < pad;

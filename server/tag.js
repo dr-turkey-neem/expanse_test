@@ -10,6 +10,7 @@
 //        · out { id } · end { id, name, secs, times } · need { have } (to one: not enough players)
 
 import { inPlaza } from '../src/places/ball-rules.js';
+import { plazaSdf } from '../src/world/plaza.js';
 
 export const TAG = {
   round: 120e3, // ms
@@ -192,11 +193,13 @@ export class Tag {
           for (const turn of [0, 0.7, -0.7, 1.4, -1.4]) {
             const c = Math.cos(turn), s = Math.sin(turn);
             const x = me.x + (ux * c - uz * s) * 4, z = me.z + (ux * s + uz * c) * 4;
-            if (Math.abs(x) < 14 && Math.abs(z) < 14 && Math.hypot(x, z) > 5.5) { dest = [x, z]; break; }
+            if (plazaSdf(x, z) < -2 && Math.hypot(x, z) > 6.8) { dest = [x, z]; break; }
           }
         } else if (!n.leg && !n.path.length && Math.random() < 0.25) {
           n.pace = TAG.roam;
-          const a = Math.random() * Math.PI * 2, rr = 6 + Math.random() * 7;
+          const a = Math.random() * Math.PI * 2;
+          let rr = 7 + Math.random() * 9;
+          while (rr > 7 && plazaSdf(Math.cos(a) * rr, Math.sin(a) * rr) > -2) rr -= 0.5; // stay on the paving
           dest = [Math.cos(a) * rr, Math.sin(a) * rr];
         }
       }

@@ -5,8 +5,9 @@
 //
 // The kiosk itself is drawn in src/world/props.js and placed in src/world/block.js (KIOSK mirrors it).
 import * as THREE from 'three';
+import { PLAZA } from '../world/plaza.js';
 
-const KIOSK = { x: 11.5, z: 10, rot: -Math.PI / 2 - Math.PI / 4 }; // as placed in src/world/block.js
+const KIOSK = PLAZA.kiosk; // as placed in src/world/block.js
 const NEAR = 4.4; // walk this close to see the button
 const OUTSIDE_AGAIN = 5 * 60e3; // ask the server for outside headlines again after this long (it keeps its own, longer cache)
 
