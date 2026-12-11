@@ -108,6 +108,11 @@ export class Neighbors {
       for (const n of [...this.here.values()]) this.remove(n);
       return;
     }
+    if (!this.swept) {
+      // a fresh start (a restart or a deploy): pages that stayed connected may still show neighbors who aren't here now
+      this.swept = true;
+      for (const f of FOLK) if (!this.here.has(f.id)) this.b.broadcast(JSON.stringify({ t: 'leave', id: `nb-${f.id}` }));
+    }
     const now = Date.now();
     this.obs = null; // what's in the way, looked at once per tick
     this.balance(people, now);
@@ -288,7 +293,7 @@ export class Neighbors {
       dest = this.local(pl, rnd(3, 13), rnd(3, 13));
     }
     else if (where === 'fountain') { const a = rnd(0, Math.PI * 2); dest = [Math.cos(a) * rnd(6.2, 8), Math.sin(a) * rnd(6.2, 8)]; }
-    else if (where === 'fortune') { const a = rnd(Math.PI * 0.6, Math.PI * 1.1); dest = [10 + Math.cos(a) * 4.2, -10 - Math.sin(a) * 4.2]; } // in front of the tent, toward the fountain
+    else if (where === 'fortune') { const a = (Math.PI * 3) / 4 + rnd(-0.6, 0.6); dest = [10 + Math.cos(a) * 4.6, -10 + Math.sin(a) * 4.6]; } // in front of the tent, on the fountain side, watching
     else if (where === 'edge') {
       const edges = SPACES.filter((s) => s.kind === 'edge' && s.plots.includes(pl.n));
       const e = pick(edges);

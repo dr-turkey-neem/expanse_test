@@ -43,6 +43,6 @@ export function neighborSays(m, others) {
   void el.offsetWidth; // restart the pop
   el.classList.add('on');
   clearTimeout(a.sayTimer);
-  a.sayTimer = setTimeout(() => el.classList.remove('on'), 2600 + el.textContent.length * 55);
+  a.sayTimer = setTimeout(() => el.classList.remove('on'), 3600 + el.textContent.length * 70); // long enough to read
   return true;
 }
