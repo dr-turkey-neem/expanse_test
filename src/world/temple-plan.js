@@ -13,7 +13,11 @@ export const TEMPLE = {
   stand: { x: -9, z: -97 }, // the lantern stand
   bowl: { x: 0, z: -98 }, // the glowing bowl the cushions circle
   cushionR: 3.2,
-  cushions: 6,
+  cushions: 6, // round the courtyard's bowl; seats past these are inside the hall
+  seats: 10,
+  room: { x: 0, z: -112, w: 12.6, d: 6.6, door: 1.6, floor: 1.5 }, // the hall's inside: its floor is the plinth's top
+  dais: { x: 0, z: -114.2, w: 7, d: 1.3, h: 0.35 },
+  spiritAfter: 60, // s sitting in one go before the spirit will speak with you
   near: 4.5, // m from the bell or stand to see its button
   serverNear: 7, // the server's check (a little slack for latency)
   lanternPrice: 5,
@@ -28,10 +32,27 @@ export function pathX(z) {
   return Math.sin(k * Math.PI * 2) * 5.5 * Math.sin(k * Math.PI);
 }
 
-/** Where cushion i is. */
+const HALL_SEATS = [[-3.3, -111.7], [-1.1, -111.3], [1.1, -111.3], [3.3, -111.7]];
+
+/** Where cushion i is: 0–5 ring the courtyard's bowl, 6–9 face the dais inside the hall. */
 export function cushionAt(i) {
+  if (i >= TEMPLE.cushions) { const [x, z] = HALL_SEATS[i - TEMPLE.cushions] || HALL_SEATS[0]; return { x, z }; }
   const a = ((i + 0.5) / TEMPLE.cushions) * Math.PI * 2; // a ring around the glowing bowl
   return { x: TEMPLE.bowl.x + Math.cos(a) * TEMPLE.cushionR, z: TEMPLE.bowl.z + Math.sin(a) * TEMPLE.cushionR };
+}
+
+/** Is (x, z) inside the hall's room. */
+export function inHall(x, z, pad = 0) {
+  const R = TEMPLE.room;
+  return Math.abs(x - R.x) < R.w / 2 + pad && Math.abs(z - R.z) < R.d / 2 + pad;
+}
+
+/** How high the ground is at (x, z): the hall's three clay plinths and its front stairs rise to 1.5 m. */
+export function floorAt(x, z) {
+  const H = TEMPLE.hall, dx = Math.abs(x - H.x), front = H.z + H.d / 2;
+  if (dx < 2.5 && z > front && z < front + 4.5) return Math.max(0, Math.min(1.5, 1.5 - ((z - front - 1.9) / 2.4) * 1.2)); // the stairs
+  for (let k = 2; k >= 0; k--) if (dx < (H.w + 3 - k * 1.5) / 2 && Math.abs(z - H.z) < (H.d + 3 - k * 1.5) / 2) return 0.5 * (k + 1);
+  return 0;
 }
 
 /** Is (x, z) somewhere the wild trees should leave clear: the path's corridor and the temple grounds. */

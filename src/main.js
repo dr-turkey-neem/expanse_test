@@ -222,6 +222,7 @@ wallet.onEarn((n, why) => {
   pops.push({ el, t: performance.now() });
 });
 hud.onEmote((k) => { emote(you, k); net.emote(k); sound.play('emote', k); });
+WHY.calm = 'calm'; WHY.blessing = 'a blessing'; WHY.riddle = 'a riddle'; // the temple (src/places/temple.js)
 WHY.sale = 'a sale'; // a picture sold at the market hall (src/places/shops.js)
 
 // ---------- tap or click to walk; double-tap or a far tap to jog ----------
@@ -244,6 +245,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
   const hit = new THREE.Vector3();
   if (!ray.ray.intersectPlane(floor, hit)) return;
+  temple?.tapFloor?.(ray.ray, hit); // the temple hall's floor is raised
   const lim = 240;
   hit.set(THREE.MathUtils.clamp(hit.x, -lim, lim), 0, THREE.MathUtils.clamp(hit.z, -lim, lim));
   const now = performance.now();
@@ -298,7 +300,7 @@ function frame() {
     dist = nd;
   }
   if (!builder.active && !fortune.active) { // while building, the camera is free to pan around your land; at the fortune teller it looks at the table
-    const want = v.copy(you.root.position).setY(you.height * 0.5);
+    const want = v.copy(you.root.position).setY(you.root.position.y + you.height * 0.5);
     const delta = want.sub(controls.target).multiplyScalar(1 - Math.exp(-dt * CAMERA.follow));
     controls.target.add(delta);
     camera.position.add(delta);
@@ -346,7 +348,7 @@ function frame() {
   // name tags over everyone else
   const w = viewport.clientWidth, h = viewport.clientHeight;
   for (const a of others.values()) {
-    tmp.copy(a.root.position).setY(a.height + 0.45).project(camera);
+    tmp.copy(a.root.position).setY(a.root.position.y + a.height + 0.45).project(camera);
     const vis = tmp.z < 1 && dist < 110;
     a.label.style.display = vis ? '' : 'none';
     if (vis) a.label.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * h}px) translate(-50%, -100%)`;

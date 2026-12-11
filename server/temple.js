@@ -1,27 +1,33 @@
 // The temple up the path north of the block (src/world/temple-plan.js says where everything is). The server
 // keeps what everyone shares: who rang the great bell lately (two or more people within 3 s make a chord),
 // the paper lanterns in the sky (5 coins each, at most 10 at once, four minutes each), and who sits on which
-// cushion (sitting with someone else for 30 s pays 2 "calm" coins, up to 10 an hour).
+// cushion: 6 round the courtyard's bowl, 4 inside the hall. Sitting pays "calm": 1 coin every 30 s alone, 2 with
+// someone else sitting, up to 20 an hour. After 60 s in one go the hall's spirit will speak with you
+// (server/spirit.js) for the rest of that visit.
 //
 // Messages, all { t: 'temple', a, … }:
-//   in:  ring · lantern (req) · sit { i } · stand
+//   in:  ring · lantern (req) · sit { i } · stand · spirit { q, … } (server/spirit.js)
 //   out: state { lanterns, seats } (to one, on connect) · ring { id, name, n, chord } · lantern { l } · seats { seats }
+//        · calm { s, every, capped } (to a sitter, every few seconds: how far to the next coin) · spirit-ok (to one: it will speak)
 //        · reply { req, ok, msg, need } (to one: how a lantern went)
 
 import { TEMPLE, cushionAt } from '../src/world/temple-plan.js';
+import { Spirit } from './spirit.js';
 
-const CALM = { every: 30, pay: 2, perHour: 10, tick: 5 }; // seconds, coins
+const CALM = { every: 30, alone: 1, together: 2, perHour: 20, tick: 5 }; // seconds, coins
 
 export class Temple {
   constructor(block) {
     this.b = block;
     this.rings = []; // { pid, at }
     this.lanterns = []; // { id, name, color, seed, at }
-    this.seats = new Array(TEMPLE.cushions).fill(null); // conn id or null
+    this.seats = new Array(TEMPLE.seats).fill(null); // conn id or null
     this.calm = new Map(); // pid → { s: seconds toward the next payout, hour, got }
     this.hits = new Map(); // conn id → last ring (ms)
     this.timer = null;
     this.seq = 0;
+    this.since = new Map(); // conn id → when it sat down (ms), for the spirit
+    this.spirit = new Spirit(block);
   }
 
   view() {
@@ -42,6 +48,7 @@ export class Temple {
     if (m.a === 'lantern') return this.lantern(conn, pid, m.req);
     if (m.a === 'sit') return this.sit(conn, +m.i);
     if (m.a === 'stand') return this.stand(conn);
+    if (m.a === 'spirit' && conn.state?.spiritOk) return this.spirit.message(conn, pid, m);
   }
 
   ring(conn, pid) {
@@ -69,11 +76,12 @@ export class Temple {
   }
 
   sit(conn, i) {
-    if (!(i >= 0 && i < TEMPLE.cushions) || !conn.state?.pid) return;
+    if (!(i >= 0 && i < TEMPLE.seats) || !conn.state?.pid) return;
     if (this.seats[i] && this.seats[i] !== conn.id) return this.sendSeats(conn);
     if (!this.near(conn, cushionAt(i))) return;
     for (let k = 0; k < this.seats.length; k++) if (this.seats[k] === conn.id) this.seats[k] = null;
     this.seats[i] = conn.id;
+    if (!this.since.has(conn.id)) this.since.set(conn.id, Date.now());
     this.sendSeats();
     this.timer ??= setTimeout(() => this.tick(), CALM.tick * 1000);
   }
@@ -81,10 +89,11 @@ export class Temple {
   stand(conn) {
     let changed = false;
     for (let k = 0; k < this.seats.length; k++) if (this.seats[k] === conn.id) { this.seats[k] = null; changed = true; }
+    this.since.delete(conn.id);
     if (changed) this.sendSeats();
   }
 
-  close(conn) { this.stand(conn); this.hits.delete(conn.id); }
+  close(conn) { this.stand(conn); this.hits.delete(conn.id); this.spirit.close(conn); }
 
   sendSeats(only) {
     const msg = JSON.stringify({ t: 'temple', a: 'seats', seats: this.seats });
@@ -103,18 +112,35 @@ export class Temple {
       if (this.seats[k] && (!c || !this.near(c, cushionAt(k)) || Math.hypot(c.state.x - cushionAt(k).x, c.state.z - cushionAt(k).z) > 2.5)) { this.seats[k] = null; changed = true; }
     }
     if (changed) this.sendSeats();
-    const sitting = [...new Set(this.seats.filter(Boolean).map((id) => conns.get(id)?.state?.pid).filter(Boolean))];
-    if (sitting.length >= 2) {
-      const hour = Math.floor(Date.now() / 3600e3);
-      for (const pid of sitting) {
-        let a = this.calm.get(pid);
-        if (!a || a.hour !== hour) this.calm.set(pid, (a = { s: a?.s || 0, hour, got: 0 }));
-        a.s += CALM.tick;
-        if (a.s >= CALM.every) {
-          a.s -= CALM.every;
-          if (a.got + CALM.pay <= CALM.perHour) { a.got += CALM.pay; await this.b.pay(pid, CALM.pay, 'calm'); }
-        }
+    for (const id of this.since.keys()) if (!this.seats.includes(id)) this.since.delete(id);
+    const now = Date.now();
+    for (const id of new Set(this.seats.filter(Boolean))) { // sat a minute in one go: the spirit will speak (for this visit)
+      const c = conns.get(id);
+      if (c && !c.state?.spiritOk && now - (this.since.get(id) || now) >= TEMPLE.spiritAfter * 1000) {
+        c.setState({ ...c.state, spiritOk: true }); // kept on the connection (it outlives hibernation), so for this visit
+        c.send(JSON.stringify({ t: 'temple', a: 'spirit-ok' }));
       }
+    }
+    const sitters = new Map(); // pid → its connections sitting
+    for (const id of this.seats) {
+      const c = id && conns.get(id), pid = c?.state?.pid;
+      if (pid) sitters.set(pid, [...(sitters.get(pid) || []), c]);
+    }
+    const together = sitters.size >= 2, pay = together ? CALM.together : CALM.alone;
+    const hour = Math.floor(now / 3600e3);
+    for (const [pid, cs] of sitters) {
+      let a = this.calm.get(pid);
+      if (!a || a.hour !== hour) this.calm.set(pid, (a = { s: a?.s || 0, hour, got: 0 }));
+      const capped = a.got >= CALM.perHour;
+      if (!capped) a.s += CALM.tick;
+      if (a.s >= CALM.every) {
+        a.s -= CALM.every;
+        const n = Math.min(pay, CALM.perHour - a.got);
+        a.got += n;
+        await this.b.pay(pid, n, 'calm');
+      }
+      const msg = JSON.stringify({ t: 'temple', a: 'calm', s: a.s, every: CALM.every, capped: a.got >= CALM.perHour, together });
+      for (const c of cs) c.send(msg);
     }
     if (this.seats.some(Boolean)) this.timer = setTimeout(() => this.tick(), CALM.tick * 1000);
   }
