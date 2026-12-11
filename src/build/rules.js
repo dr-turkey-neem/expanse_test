@@ -54,8 +54,15 @@ export function footprint(world, p) {
     const k = 0.02 / Math.max(p.len, 0.1);
     return [[ax + (bx - ax) * k, az + (bz - az) * k], [bx - (bx - ax) * k, bz - (bz - az) * k], [p.x, p.z]];
   }
+  // a topper up on what holds it (a tower top, a water tower on a roof) only needs its middle on your land
+  if (def.on && (p.y > 0 || p.lv > 0)) return [[p.x, p.z]];
   const s = p.s || 1;
   const hw = Math.max(0.05, (def.size[0] * s) / 2 - 0.05), hd = Math.max(0.05, (def.size[1] * s) / 2 - 0.05);
+  if (def.round) { // a circle: eight points round it, not the corners of the square it sits in
+    const out = [[p.x, p.z]];
+    for (let i = 0; i < 8; i++) out.push([p.x + Math.cos((i * Math.PI) / 4) * hw, p.z + Math.sin((i * Math.PI) / 4) * hw]);
+    return out;
+  }
   const [ux, uz] = axis(p.r);
   const vx = -uz, vz = ux; // local +z
   const pts = [[p.x, p.z]];

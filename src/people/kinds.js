@@ -271,16 +271,25 @@ function stepMorph(a, dt) {
   }
 }
 
-/** Moves toward `a.target` with eased acceleration and turning, then animates the body. */
-export function stepPerson(a, dt, t, colliders = []) {
+/**
+ * Moves toward `a.target` with eased acceleration and turning, then animates the body.
+ * `solid` (src/build/solid.js) stops people at walls; `a.path` is a way round them, corner by corner.
+ */
+export function stepPerson(a, dt, t, colliders = [], solid = null) {
+  // following a path: aim at the next corner, and don't slow down until the last one
+  if (a.path) {
+    if (a.target !== a.wp) a.path = null; // someone sent you somewhere else
+    else if (a.path.length > 1 && Math.hypot(a.wp.x - a.root.position.x, a.wp.z - a.root.position.z) < 0.45) { a.path.shift(); a.target = a.wp = a.path[0]; }
+  }
   const want = new THREE.Vector3();
   if (a.target) {
     want.subVectors(a.target, a.root.position).setY(0);
     const d = want.length();
-    if (d < 0.05) a.target = null;
-    else want.multiplyScalar(Math.min(a.maxSpeed, d * 3) / d);
+    if (d < 0.05) { a.target = null; a.path = null; }
+    else want.multiplyScalar(Math.min(a.maxSpeed, a.path?.length > 1 ? a.maxSpeed : d * 3) / d);
   }
   a.vel.lerp(want, 1 - Math.exp(-dt * MOVE.accel));
+  const px = a.root.position.x, pz = a.root.position.z;
   a.root.position.addScaledVector(a.vel, dt);
   for (const c of colliders) {
     const dx = a.root.position.x - c.x, dz = a.root.position.z - c.z;
@@ -290,6 +299,7 @@ export function stepPerson(a, dt, t, colliders = []) {
       a.root.position.z = c.z + (dz / d) * (c.r + 0.3);
     }
   }
+  if (solid) solid.collide(a, px, pz, dt);
   a.speed = a.vel.length();
   if (a.speed > 0.05) {
     const h = Math.atan2(a.vel.x, a.vel.z);

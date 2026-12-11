@@ -63,6 +63,7 @@ const labels = document.getElementById('labels');
 function addOther(p) {
   if (others.has(p.id)) return updateOther(p);
   const a = makePerson(scene, p, p.x, p.z);
+  a.remote = true; // drawn from what the room says: if a wall here disagrees, it catches up (src/build/solid.js)
   a.heading = p.h || 0;
   a.root.rotation.y = a.heading;
   a.label = document.createElement('div');
@@ -201,7 +202,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const far = hit.distanceTo(you.root.position) > MOVE.jogIfFartherThan;
   const jog = far || now - lastTap < MOVE.doubleTapMs;
   lastTap = now;
-  you.target = hit;
+  builder.solid.walk(you, hit); // round walls, in through a door (hit becomes where you'll end up)
   you.maxSpeed = jog ? MOVE.jog : MOVE.walk;
   marker.position.set(hit.x, 0.06, hit.z);
   marker.material.color.set(jog ? '#ffd79a' : '#fff8ea');
@@ -225,7 +226,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  stepPerson(you, dt, t, colliders);
+  stepPerson(you, dt, t, colliders, builder.solid);
   if (panel.isOpen && !you.target && you.speed < 0.2) {
     // while you dress up, turn to face the camera like a mirror
     let dh = Math.atan2(camera.position.x - you.root.position.x, camera.position.z - you.root.position.z) - you.heading;
@@ -234,7 +235,7 @@ function frame() {
     you.root.rotation.y = you.heading;
   }
   if (!you.target && you.speed < 0.2) you.maxSpeed = MOVE.walk;
-  for (const a of others.values()) stepPerson(a, dt, t, colliders);
+  for (const a of others.values()) stepPerson(a, dt, t, colliders, builder.solid);
   net.tick(performance.now(), you.speed);
 
   // camera: glide between zoom levels; follow you

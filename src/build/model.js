@@ -117,7 +117,7 @@ export function cleanPiece(p) {
   const def = PIECES[p.type];
   const out = { id: p.id, type: p.type, owner: null, x: num(p.x, -400, 400), z: num(p.z, -400, 400), r: num(p.r, -100, 100) };
   if (HEX.test(p.color)) out.color = p.color;
-  if (p.y) out.y = num(p.y, 0, 3);
+  if (p.y) out.y = num(p.y, 0, 6); // up to a turret roof on a tower top on a tower
   if (p.lv && def.kind !== 'opening') out.lv = Math.trunc(num(p.lv, 0, LEVELS.max - 1));
   if (p.s && p.s !== 1) out.s = num(p.s, 0.4, 2.5, 1);
   if (def.picks) out.picks = cleanPicks(p.picks); // a catalog shelf: which experiences it shows
