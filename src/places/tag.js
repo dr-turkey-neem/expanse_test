@@ -4,6 +4,7 @@
 // (server/tag.js); this only draws it.
 import * as THREE from 'three';
 import { THINGS, inPlaza } from './ball-rules.js';
+import { plazaOutline, plazaNormal } from '../world/plaza.js';
 import { craft } from '../world/craft.js';
 import { dotTexture } from '../people/wisp.js';
 import { emote } from '../people/kinds.js';
@@ -153,10 +154,18 @@ export function createTag({ scene, net, you, others, colliders, bubbles, blocked
   // ---------- the plaza's edge glows while a round runs ----------
   const edgeMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   const edge = new THREE.Group();
-  for (const [x, z, w, d] of [[0, 15.6, 31.6, 0.7], [0, -15.6, 31.6, 0.7], [15.6, 0, 0.7, 31.6], [-15.6, 0, 0.7, 31.6]]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), edgeMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.17, z);
+  { // a band 0.7 m wide just inside the paving's edge (src/world/plaza.js)
+    const line = plazaOutline(256), pos = [], idx = [];
+    for (const [x, z] of line) {
+      const [nx, nz] = plazaNormal(x, z);
+      pos.push(x - nx * 0.15, 0.17, z - nz * 0.15, x - nx * 0.85, 0.17, z - nz * 0.85);
+    }
+    for (let i = 0, n = line.length; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, edgeMat);
+    edgeMat.side = THREE.DoubleSide;
     edge.add(m);
   }
   edge.visible = false;

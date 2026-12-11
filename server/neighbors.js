@@ -21,15 +21,16 @@ import { applyOp, axis, wallEnds, cellOf, ck } from '../src/build/model.js';
 import { canPlace, canPaint, zoneAt } from '../src/build/rules.js';
 import { PIECES, PAINTS } from '../src/build/catalog.js';
 import { SPACES, center } from '../src/world/layout.js';
+import { PLAZA } from '../src/world/plaza.js';
 import { FOLK, ABOUT_YOUR_PLOT, MANNERS as M } from './neighbor-folk.js';
 import { NEIGHBOR_MADE } from './news.js';
 
-const PLAZA_THINGS = [ // the plaza's solid things (src/world/block.js colliders), with a little room to pass
+const PLAZA_THINGS = [ // the plaza's solid things (src/world/block.js colliders, src/world/plaza.js), with a little room to pass
   { x: 0, z: 0, r: 5.2 }, // the fountain
-  { x: -13, z: 13, r: 1.8 }, { x: 13, z: 13, r: 1.8 }, { x: -13, z: -13, r: 1.8 }, // planters
-  { x: -9.5, z: -10.5, r: 3.6 }, // The Catalog
-  { x: 10, z: -10, r: 3.2 }, // the fortune teller's tent
-  { x: 11.5, z: 10, r: 2.4 }, // the kiosk
+  ...PLAZA.islands.map((is) => ({ x: is.x, z: is.z, r: is.r + 0.8 })), // grass islands
+  { x: PLAZA.shop.x, z: PLAZA.shop.z, r: 3.6 }, // The Catalog
+  { x: PLAZA.tent.x, z: PLAZA.tent.z, r: 3.2 }, // the fortune teller's tent
+  { x: PLAZA.kiosk.x, z: PLAZA.kiosk.z, r: 2.4 }, // the kiosk
 ];
 const CHUNK = 16; // the server's stored paint chunks (server/index.js)
 const GN = 112, G0 = -56; // the grid neighbors find their way on: 1 m squares over the block and a little beyond
@@ -303,8 +304,8 @@ export class Neighbors {
       if (spot && this.walkTo(n, spot[0], spot[1], now, { kind: 'wander', stay: rnd(8000, 16000) }, true)) return; // a good long read
       dest = this.local(pl, rnd(3, 13), rnd(3, 13));
     }
-    else if (where === 'fountain') { const a = rnd(0, Math.PI * 2); dest = [Math.cos(a) * rnd(6.2, 8), Math.sin(a) * rnd(6.2, 8)]; }
-    else if (where === 'fortune') { const a = (Math.PI * 3) / 4 + rnd(-0.6, 0.6); dest = [10 + Math.cos(a) * 4.6, -10 + Math.sin(a) * 4.6]; } // in front of the tent, on the fountain side, watching
+    else if (where === 'fountain') { const a = rnd(0, Math.PI * 2); dest = [Math.cos(a) * rnd(7, 8.2), Math.sin(a) * rnd(7, 8.2)]; }
+    else if (where === 'fortune') { const a = (Math.PI * 3) / 4 + rnd(-0.6, 0.6); dest = [PLAZA.tent.x + Math.cos(a) * 5.6, PLAZA.tent.z + Math.sin(a) * 5.6]; } // in front of the tent, on the fountain side, watching
     else if (where === 'edge') {
       const edges = SPACES.filter((s) => s.kind === 'edge' && s.plots.includes(pl.n));
       const e = pick(edges);
