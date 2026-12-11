@@ -22,6 +22,7 @@ import { canPlace, canPaint, zoneAt } from '../src/build/rules.js';
 import { PIECES, PAINTS } from '../src/build/catalog.js';
 import { SPACES, center } from '../src/world/layout.js';
 import { FOLK, ABOUT_YOUR_PLOT, MANNERS as M } from './neighbor-folk.js';
+import { NEIGHBOR_MADE } from './news.js';
 
 const PLAZA_THINGS = [ // the plaza's solid things (src/world/block.js colliders), with a little room to pass
   { x: 0, z: 0, r: 5.2 }, // the fountain
@@ -495,6 +496,7 @@ export class Neighbors {
     }
     this.emote(n, 'brighten');
     if (Math.random() < 0.45) this.say(n, pick(n.folk.lines.build));
+    if (n.folk.plan.every((_, j) => this.built(n, j))) this.b.news?.(`${n.folk.name} finished the ${NEIGHBOR_MADE[n.folk.id] || 'plot'} on plot ${n.plot.replace(/^p/, '')}`, 'neighbor', `done:${n.id}:${n.plot}`); // the newsstand (server/news.js)
     n.nextBuild = Date.now() + rnd(...M.buildEvery) * 1000;
   }
 

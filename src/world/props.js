@@ -266,7 +266,7 @@ export function newsKiosk(p, x, z, rot) {
     const paper = box(g, 0.32, 0.02, 0.42, craft('paper', i % 2 ? '#f1ece0' : '#e9e2d0'), -0.8 + i * 0.4, 1.05, 0.75);
     paper.rotation.y = (i - 2) * 0.05;
   }
-  signBox(g, 1.8, 0.45, 0.06, faced(mat.trim, label('The Block Paper', { sub: 'coming soon', w: 512, h: 128 })), 0, 2.75, 0.75);
+  signBox(g, 1.8, 0.45, 0.06, faced(mat.trim, label('The Block Paper', { sub: 'read all about it', w: 512, h: 128 })), 0, 2.75, 0.75);
   return g;
 }
 

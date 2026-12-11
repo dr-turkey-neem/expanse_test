@@ -70,6 +70,7 @@ export class Play {
     } else if (mine.name !== name) mine.name = name;
     const now = this.boards.get(game);
     if (changed) this.b.broadcast(JSON.stringify({ t: 'play', game, a: 'best', top: this.view(now), name, n, first: now[0].pid === pid && n === now[0].n }));
+    if (changed && now[0].pid === pid && n === now[0].n) await this.b.news?.(`New block best in ${BY_ID[game].title}: ${name}, with ${n}`, 'best'); // the newsstand (server/news.js)
     else send({ a: 'board', top: this.view(now) });
     // a finished game pays a little, once per player every ten minutes
     if (n >= PLAY.games[game].pays && this.b.pay) {

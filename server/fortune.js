@@ -7,6 +7,8 @@
 //   in:  look · sit · flip { n } · leave
 //   out: state { seat } (to one) · sit { seat } · flip { id, n } · done { id, paid } · leave { id } · busy { name } (to one)
 
+import { DECK } from '../src/places/cards.js';
+
 export const FORTUNE = {
   cards: 22,
   reversed: 0.35, // chance a card comes out upside down
@@ -75,6 +77,8 @@ export class Fortune {
         s.done = true;
         const paid = await this.payFor(pid);
         this.tell({ a: 'done', id: conn.id, paid });
+        const [i, rev] = s.cards[0];
+        await this.b.news?.(`${s.name} drew ${DECK[i].name}${rev ? ', upside down' : ''} at the fortune teller's`, 'fortune'); // the newsstand (server/news.js)
       }
       return this.save();
     }
