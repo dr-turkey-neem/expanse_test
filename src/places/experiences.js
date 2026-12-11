@@ -41,7 +41,7 @@ export const EXPERIENCES = [
   {
     id: 'stack',
     title: 'Felt Stack',
-    maker: 'Claude',
+    maker: 'Neem',
     blurb: 'Drop felt slabs as they slide by and stack them as tall as you can. The block keeps the best.',
     cover: { art: 'stack', bg: '#9ec5e0', ink: '#2b2233' },
     opens: { play: 'stack' },
@@ -50,7 +50,7 @@ export const EXPERIENCES = [
   {
     id: 'pond',
     title: 'Quiet Pond',
-    maker: 'Claude',
+    maker: 'Neem',
     blurb: 'Cast a bobber, wait for the dip, and fill your basket with felt fish. Ninety calm seconds.',
     cover: { art: 'pond', bg: '#2f7d6d', ink: '#f4ead2' },
     opens: { play: 'pond' },
