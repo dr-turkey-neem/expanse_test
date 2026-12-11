@@ -12,6 +12,7 @@ import { saveProfile, cleanProfile, ownsForm } from './profile.js';
 import { wallet } from './wallet.js';
 import { createFortune } from './places/fortune.js';
 import { createCatalog } from './places/catalog.js';
+import { createNews } from './places/news.js';
 import { createInvite, INVITED_BY } from './invite.js';
 import { markNeighbor, neighborSays } from './people/neighbors.js';
 import { sound } from './audio/index.js';
@@ -61,6 +62,7 @@ let builder = null; // the building tools (src/build/), made once the camera exi
 let fortune = null; // the fortune teller in the plaza (src/places/fortune.js)
 let catalog = null; // The Catalog in the plaza and the shelves in plots (src/places/catalog.js)
 let invite = null; // the Invite button, arriving from an invite, who's here (src/invite.js)
+let news = null; // the newsstand in the plaza (src/places/news.js)
 const others = new Map();
 if (import.meta.env.DEV) Object.assign(window.__game, { you, others });
 const labels = document.getElementById('labels');
@@ -112,7 +114,7 @@ const net = connect(
     },
     emote(m) { const a = others.get(m.id); if (a) emote(a, m.e); },
     status: hud.setStatus,
-    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); },
+    message: (m) => { if (wallet.onMessage(m) || neighborSays(m, others)) return; builder?.onMessage(m); fortune?.onMessage(m); catalog?.onMessage(m); invite?.onMessage(m); news?.onMessage(m); },
   },
 );
 wallet.connect(net);
@@ -138,6 +140,7 @@ hud.onZoom((k) => { zoomGoal = CAMERA.zoom[k]; zoomBack = null; });
 builder = createBuilder({ scene, camera, controls, renderer, viewport, net, you });
 fortune = createFortune({ scene, camera, controls, renderer, net, you, others, colliders, tent, blocked: () => builder.active || catalog?.active });
 catalog = createCatalog({ scene, camera, renderer, net, you, me, builder, fortune, shop, tent, colliders });
+news = createNews({ scene, net, you, blocked: () => builder.active || fortune.active || catalog.active });
 invite = createInvite({
   net, me, you, others, builder,
   place(x, z, heading) { // arrive somewhere at once; the camera comes along
@@ -207,7 +210,7 @@ scene.add(marker);
 let markerT = 1, down = null, lastTap = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || builder.active || fortune.active || catalog.active) return (down = null);
+  if (!down || builder.active || fortune.active || catalog.active || news.active) return (down = null);
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   const quick = performance.now() - down.t < 450;
   down = null;
@@ -278,6 +281,7 @@ function frame() {
   builder.update(dt, t, dist);
   fortune.update(dt, t);
   catalog.update(dt, t);
+  news.update(dt, t);
   if (document.body.classList.contains('at-fortune') !== fortune.active) document.body.classList.toggle('at-fortune', fortune.active); // Build and Open tier step aside at the table
   controls.update();
   shift.x += (shift.gx - shift.x) * (1 - Math.exp(-dt * 6));

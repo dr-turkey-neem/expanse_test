@@ -12,6 +12,7 @@ import { Fortune } from './fortune.js';
 import { Play } from './play.js';
 import { Neighbors } from './neighbors.js';
 import { layShowcase } from './showcase.js';
+import { News } from './news.js';
 
 const KINDS = new Set(['grownup', 'toy', 'wisp']);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -86,12 +87,14 @@ export class Block extends Server {
     if (m.t === 'ops' && Array.isArray(m.ops)) return this.ops(conn, pid, m.ops.slice(0, 500));
     if (m.t === 'fortune') return (this.fortune ??= new Fortune(this)).message(conn, pid, m); // the fortune teller (server/fortune.js)
     if (m.t === 'play') return (this.play ??= new Play(this)).message(conn, pid, m); // the catalog's small games (server/play.js)
+    if (m.t === 'news') return this.newsDesk().message(conn, pid, m); // the newsstand (server/news.js)
   }
 
   async hello(conn, m) {
     const key = typeof m.key === 'string' && m.key.length >= 6 ? m.key.slice(0, 80) : `conn:${conn.id}`;
     const first = !conn.state?.pid;
     const pid = conn.state?.pid || (await publicId(key));
+    const isNew = !this.wallets.has(pid); // never seen in this block: news for the paper
     const w = this.wallet(pid);
     const state = {
       name: clean(m.name, 24) || 'Someone',
@@ -106,6 +109,7 @@ export class Block extends Server {
       this.sendCoins(pid, {}, conn);
       if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + COINS.tick * 1000);
       this.neighbors.wake();
+      await this.newsDesk().hello(conn, pid, state.name, isNew).catch(() => {}); // the paper never stops a hello
     }
     const via = first ? clean(m.via, 24) : ''; // whose invite link brought them: that player gets a "Ben is here!" note
     this.broadcast(JSON.stringify({ t: 'join', p: { id: conn.id, ...state }, ...(via && { via }) }), [conn.id]);
@@ -128,6 +132,7 @@ export class Block extends Server {
     delete pl.showcase; // the showcase is theirs now, to change as they like
     await this.savePlots();
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
+    await this.newsDesk().claimed(id, pl.name).catch(() => {});
     await this.neighbors.claimed(id, pid, pl.name); // a neighbor living there hands it over
   }
 
@@ -146,7 +151,13 @@ export class Block extends Server {
     await Promise.all([this.saveWallets([pid], { spent: price, why: `tier ${n}` }), this.savePlots()]);
     this.broadcast(JSON.stringify({ t: 'plot', id, plot: pl }));
     reply({ ok: true });
+    await this.newsDesk().tier(conn.state.name, n).catch(() => {});
   }
+
+  /** Adds a headline to the block's paper at the newsstand (server/news.js): `this.news?.('Ana scored a goal!', 'goal')`.
+   *  Kinds pick the felt icon (KINDS there); a `key` makes it news only once. */
+  news(text, kind = 'note', key = '') { return this.newsDesk().add(text, kind, key).catch(() => {}); }
+  newsDesk() { return (this.paper ??= new News(this)); }
 
   // ---------- coins ----------
 
@@ -318,6 +329,7 @@ export class Block extends Server {
     if (ok.length) this.broadcast(JSON.stringify({ t: 'ops', by: conn.id, ops: ok }), [conn.id]);
     if (fix.length) conn.send(JSON.stringify({ t: 'fix', ops: fix }));
     await this.save(puts, dels, chunks);
+    if (ok.length) await this.newsDesk().built(pid, conn.state.name, ok).catch(() => {});
   }
 
   async save(puts, dels, chunks) {
@@ -388,6 +400,7 @@ export class Block extends Server {
   async onClose(conn) {
     this.broadcast(JSON.stringify({ t: 'leave', id: conn.id }), [conn.id]);
     await (this.fortune ??= new Fortune(this)).close(conn);
+    this.paper?.close(conn);
   }
 }
 

@@ -96,7 +96,7 @@ The plaza and the shared edges aren't only for games. They hold **places with on
 | Place | What you do | Where |
 |---|---|---|
 | **Fortune teller** (first to build) | draw three tarot cards and get a short reading; others can watch | plaza |
-| **Newsstand** | read the block's own paper: who moved in, who built what, who opened new land. Real headlines can come later | plaza |
+| **Newsstand** | read the block's own paper: who moved in, who built what, who opened new land. Real headlines from free public feeds on the back page (built 2026-12-11) | plaza |
 | **Little library / reading corner** | sit, read a short piece, leave a note or a recommendation for the next reader | a piece neighbors can place on their shared edge |
 | **The Catalog** (the shop) | the curated catalog: its posters lean on a rack out front and hang in the window; tap one for its card (cover, title, maker, blurb, Play); walk up for *Browse the catalog*. Play opens a link in a new tab, walks you to a place in the block, or plays a small game right there | plaza |
 | **A game** | one minigame for 2–4 people that needs no instructions: kick a ball, fish, or tag | plaza |
@@ -177,7 +177,6 @@ If time runs short, cut in this order: sounds, the reading corner, the newsstand
 - Votes, entry fees, trading
 - Raising and lowering terrain; multi-storey houses
 - More than a handful of experiences in the catalog (it stays small and curated on purpose); Elemental Canvas's link is still to come
-- Real-world headlines on the newsstand
 - Ghosts, lizard people and other kinds beyond the first three
 
 ---
