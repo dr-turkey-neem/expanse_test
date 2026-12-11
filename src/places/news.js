@@ -214,7 +214,7 @@ export function createNews({ scene, net, you, blocked = () => false }) {
     } else if (m.a === 'read') readAt = Math.max(readAt, +m.readAt || 0);
     else if (m.a === 'outside') { outside = Array.isArray(m.items) ? m.items : []; outsideAt = +m.at || 0; }
     render();
-    goKey = ''; // the button may need its Extra! tag
+    goKey = null; // redraw the button on the next frame (it may need its Extra! tag, or to hide)
   }
 
   // ---------- each frame ----------
